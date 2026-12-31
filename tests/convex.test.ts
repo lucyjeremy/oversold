@@ -109,7 +109,7 @@ test("one visitor can't lock out another", async () => {
   const greedy = t.withRequestMetadata({ ip: "203.0.113.7", userAgent: "test" });
   const other = t.withRequestMetadata({ ip: "198.51.100.20", userAgent: "test" });
   const game = { shop: DEFAULT_SHOP, mode: "robbed" as const };
-  for (let i = 0; i < 40; i++) await greedy.mutation(api.buy.open, game);
+  for (let i = 0; i < 80; i++) await greedy.mutation(api.buy.open, game);
   await expect(greedy.mutation(api.buy.open, game)).rejects.toThrow("busy");
   await other.mutation(api.buy.open, game);
 });
@@ -124,7 +124,7 @@ test("pasted code is refused without a sandbox, and never runs in Convex", async
 test("the rate limit stops a flood", async () => {
   const t = setup();
   const game = { shop: DEFAULT_SHOP, mode: "robbed" as const };
-  for (let i = 0; i < 60; i++) await t.mutation(api.buy.open, game);
+  for (let i = 0; i < 150; i++) await t.mutation(api.buy.open, game);
   await expect(t.mutation(api.cure.open, {})).rejects.toThrow("busy");
 });
 
@@ -328,7 +328,6 @@ test("two friends play, a third one watches, and then they swap sides", async ()
   const t = setup();
   const host = await t.mutation(api.buy.open, { shop: DEFAULT_SHOP, mode: "friend" });
   const token = (await t.mutation(api.buy.join, { slug: host.slug }))!;
-  expect(await t.mutation(api.buy.join, { slug: host.slug })).toBeNull();
   const friend = { slug: host.slug, token };
   expect((await t.query(api.buy.watch, friend))!.you).toBe("first");
   expect((await t.query(api.buy.watch, { slug: host.slug }))!.you).toBeNull();
@@ -336,6 +335,7 @@ test("two friends play, a third one watches, and then they swap sides", async ()
 
   const buying = press(t, friend);
   await until(t, host, (v) => v.log.at(-1)?.what === "charged");
+  expect(await t.mutation(api.buy.join, { slug: host.slug })).toBeNull(); // Too late to take a place.
   expect(await t.mutation(api.buy.pull, friend)).toBe(false); // The buyer does not hold the plug.
   expect(await t.mutation(api.buy.pull, { slug: host.slug, token: "guess" })).toBe(false);
   expect(await t.mutation(api.buy.pull, host)).toBe(true);
@@ -352,6 +352,21 @@ test("two friends play, a third one watches, and then they swap sides", async ()
   const hostWon = view.owner === "second";
   expect(await t.query(api.buy.watch, host)).toMatchObject({ round: 2, you: "first", wins: hostWon ? [1, 0] : [0, 1], log: [], told: [], owner: null, paid: { first: 0, second: 0 } });
 }, 40_000);
+
+test("the friend's place goes to whoever opened the link last, until the first purchase", async () => {
+  vi.useRealTimers();
+  const t = setup();
+  const host = await t.mutation(api.buy.open, { shop: DEFAULT_SHOP, mode: "friend" });
+  const { slug } = host;
+  const early = { slug, token: (await t.mutation(api.buy.join, { slug }))! };
+  const friend = { slug, token: (await t.mutation(api.buy.join, { slug }))! };
+  expect((await t.query(api.buy.watch, early))!.you).toBeNull();
+  expect((await t.query(api.buy.watch, friend))!.you).toBe("first");
+  expect((await t.query(api.buy.watch, host))!.you).toBe("second");
+  expect(await t.mutation(api.buy.press, early)).toBeNull();
+  await press(t, friend);
+  expect(await t.mutation(api.buy.join, { slug })).toBeNull();
+}, 30_000);
 
 test("after a plug that was pulled too early, two friends can go on", async () => {
   vi.useRealTimers();
@@ -389,7 +404,7 @@ test("a purchase whose browser went away is served anyway", async () => {
   await until(t, game, (v) => v.log.some((l) => l.what === "stopped"));
 }, 30_000);
 
-test("the shop that the AI repaired gives you your money back after the same stop", async () => {
+test("the shop that the AI repaired knows you after the same stop", async () => {
   vi.useRealTimers();
   const t = setup();
   const game = await t.mutation(api.buy.open, { shop: REPAIRED_SHOP, mode: "robbed" });
@@ -397,9 +412,9 @@ test("the shop that the AI repaired gives you your money back after the same sto
   await until(t, game, (v) => v.told.some((x) => x.who === "second"));
   await press(t, game);
   const view = await until(t, game, (v) => v.told.some((x) => x.who === "first"));
-  // Ben was let in first, as in the broken shop. This one gives the money back.
-  expect(outcome(view)).toBe("refunded");
-  expect(view.paid).toEqual({ first: 0, second: 80 });
+  // Ben was let in first, as in the broken shop. This one held the seat before it charged.
+  expect(outcome(view)).toBe("yours");
+  expect(view.paid).toEqual({ first: 80, second: 0 });
 }, 30_000);
 
 test("a purchase is served once, and a stranger can't press", async () => {

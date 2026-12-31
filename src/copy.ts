@@ -40,3 +40,21 @@ export const buySeat = defineWorkflow(components.workflow, { args: purchase }).h
 });
 
 Then test it with convex-test: let each step fail once, and let the payment fail every time. Check that the buyer paid at most once, and that nobody is left holding the seat.`;
+
+/** The question of this whole page, for the visitor's own project. */
+export const OWN_PROMPT = `Find the code in this project that charges a customer. If there is none, take the step that hurts most when it happens and nobody writes it down, such as sending an order or an email.
+
+Now imagine that the server stops right after that call and never runs the next line. No catch block and no finally runs either. Don't change any code. Read it, and answer in this form:
+
+1. The line after which it breaks, with file and line number.
+2. What the customer has paid at that moment, and what our database says.
+3. What the customer sees when they try again, and whether they pay twice.
+4. What somebody else can do in the meantime.
+5. Who cleans up, and when: a webhook, a workflow, a scheduled job, or nobody. Show me the code that does it. If you can't find any, say nobody.
+
+Then give one verdict:
+- "Survives": the customer gets what they paid for and is told so, even if they never come back.
+- "Survives if they come back": only their second try puts it right.
+- "Breaks": they have paid, and the second try says no, or somebody else gets it, or it stays locked.
+
+If you are not sure about a step, say what you would need to see.`;

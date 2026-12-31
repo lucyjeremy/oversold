@@ -18,7 +18,7 @@ One answer, `blocks-large-production`, fails the exam and is not counted. Its `u
 
 ## If the buyer never comes back
 
-`node evidence/never-returns.mjs` runs the crash exam without Ana's second visit. A sale that was saved in her name and paid once counts as fine. All fifteen still fail, and so does our own answer. The next buyer's request could clean up after her, but none of the fifteen does that.
+`node evidence/never-returns.mjs` runs the crash exam without Ana's second visit. A sale that was saved in her name and paid once counts as fine. All fifteen still fail, and so does our own answer. The next buyer's request could clean up after her. Only `blocks-large-production` does that, and it can charge the wrong person for it.
 
 ## Our own answer
 
@@ -27,6 +27,12 @@ One answer, `blocks-large-production`, fails the exam and is not counted. Its `u
 ## The repairs
 
 [`repairs.json`](repairs.json) holds what the mechanic wrote for the nine broken checkouts: one run each, up to three tries, nothing repeated or left out. `tests/evidence.test.ts` marks every try again. Five of the nine were repaired.
+
+[`repaired-shop.json`](repaired-shop.json) is an earlier run on the live site, on the first `stack` route. Its third try is the repaired shop that you can buy from on the front page. The run of the same route in `repairs.json` passed on its third try as well, with other code.
+
+## On the live site
+
+`node evidence/live.mjs` buys in every shop on the live database, the way the page does, and compares each ending with the label on its door. Then it plays 20 games in the first shop at the same time. Give it another Convex URL to test your own copy.
 
 ## What this does not show
 

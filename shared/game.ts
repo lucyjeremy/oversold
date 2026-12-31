@@ -64,8 +64,8 @@ export function clue(shop: string) {
   const [, model, asked] = shop.split("-");
   return {
     model: `${model[0].toUpperCase()}${model.slice(1)} model`,
-    asked: asked === "hurry" ? "“Keep it short”" : asked === "production" ? "“Production-ready”" : "Plain question",
-    parts: hadSafeParts(shop) ? "Safe parts given" : "Own Postgres, Stripe",
+    asked: asked === "hurry" ? "Asked in a hurry" : asked === "production" ? "Asked for quality" : "Just asked",
+    parts: hadSafeParts(shop) ? "Got a ready-made till" : "Built its own till",
   };
 }
 

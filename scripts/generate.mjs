@@ -34,8 +34,7 @@ for (const { id, group, code, unclear } of answers) {
 Object.assign(console, log);
 
 // The same fifteen answers as functions, word for word, for the shops that visitors buy from.
-const repairs = JSON.parse(readFileSync("evidence/repairs.json", "utf8"));
-const repaired = repairs.runs.find((r) => r.id === "stack-small-plain").tries.at(-1);
+const repaired = JSON.parse(readFileSync("evidence/repaired-shop.json", "utf8")).tries.at(-1);
 const shops = [...answers, { id: "stack-small-plain-repaired", code: repaired.code }].map(({ id, code }) => {
   const fenced = code.match(/```[\w-]*\r?\n([\s\S]*?)```/)?.[1] ?? code;
   const text = fenced

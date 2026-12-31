@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+
+const Qr = lazy(() => import("./Qr"));
 
 /** The link for a friend. It says what really happened: sent, or only copied. */
 export function Invite({ slug, onBot }: { slug: string; onBot: () => void }) {
@@ -31,6 +33,7 @@ export function Invite({ slug, onBot }: { slug: string; onBot: () => void }) {
         {state === "sent" ? "Link sent. Waiting..." : state === "copied" ? "Copied. Now send it" : "Send the link"}
       </button>
       <input ref={field} readOnly value={url} aria-label="Link for your friend" onFocus={(e) => e.target.select()} />
+      <div className="scan"><Suspense fallback={null}><Qr url={url} /></Suspense><p>Nobody around? Scan it, and be your own friend on your phone.</p></div>
       {state === "failed" && <p className="small">Copy the link above and send it to a friend.</p>}
       {long && <button className="button ghost" onClick={onBot}>Nobody there? Play against Ana, our bot</button>}
     </div>

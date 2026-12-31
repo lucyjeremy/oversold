@@ -6,31 +6,33 @@
 
 You buy the last seat. Your card is charged, the server dies, and the shop says it's sold. Claude Code wrote that shop. We asked for 15, crashed them all, and 9 broke.
 
-**[Buy the seat](https://judicious-hummingbird-296.convex.site)**. No sign-up, pretend money, real database. **[Watch the film](https://judicious-hummingbird-296.convex.site/oversold-demo.mp4)** (56 seconds, with voice and captions).
+**[Buy the seat](https://judicious-hummingbird-296.convex.site)**. No sign-up, pretend money, real database. **[Watch the film](https://judicious-hummingbird-296.convex.site/oversold-demo.mp4)** (one minute, with voice and captions).
 
 Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io) and [Mastra](https://mastra.ai). [Build log](hackathon.md).
 
 ## Five things to try
 
 1. **Buy the seat.** It takes eight seconds to lose it.
-2. **Hold the plug yourself.** Stop the server after Ana has paid, and be faster than her. Or send a friend the link and rob them. The page keeps the score.
+2. **Hold the plug yourself.** Stop the server after Ana has paid, and be faster than her. Or send a friend the link and rob them, with a score.
 3. **Race Ben.** The server dies again, but this time you can press right away, and nobody knows when he comes.
 4. **Pick a shop that you would trust.** Every door says how we asked for it.
-5. **Try to rob the shop you can't rob.** It is a Convex workflow. Pull its plug up to eight times, while Ben tries to get in.
+5. **Try to break the shop on Convex.** It is a workflow. Pull its plug up to eight times, while Ben tries to get in.
+
+Then take the question home. **Would your own checkout do this?** copies a prompt for your coding agent. It finds the line in your project where a stop hurts, what your customer would see, and who cleans up ([`src/copy.ts`](src/copy.ts)). Oversold never sees your code.
 
 ## What is real here
 
 The shops are. Each of the fifteen is a function that Claude Code wrote, and it runs as it is stored in [`evidence/`](evidence). Every call that it makes, to its database or to the card, is one transaction in Convex. So a stop can land between any two of them, everybody who watches sees it live, and one transaction decides who was faster ([`convex/buy.ts`](convex/buy.ts)).
 
-The card is not real, and the stop is ours. When you buy, the server stops in the same transaction that records your payment, or just before the payment in the one shop that breaks there. After that, the shop's next call never returns, as if the machine was gone. In the first game we also let Ben in before you, and the page says so. In the race he comes at a random moment, and you can win.
+The card is not real, and the stop is ours. When you buy, the server stops in the same transaction that records your payment, or just before the payment in the one shop that only breaks there. After that, the shop's next call never returns, as if the machine was gone. In the first game we also let Ben in before you, and the page says so. In the race he comes at a random moment, and you can win.
 
 A transaction of a shop locks the seat, as a row lock does on Postgres. So when two people press at the same moment, the slower one waits and hears "sold" before a second payment.
 
 Six of the fifteen were asked for as ordinary Node, Postgres and Stripe routes. An AI fitted those to this page and kept their mistakes. The originals break too, on Postgres ([how we checked](evidence/README.md)). The first shop is one of them. In that one you do get your seat if you come back before Ben.
 
-[`tests/convex.test.ts`](tests/convex.test.ts) buys in all fifteen shops, pulls the plug at every moment, plays rounds between two friends, and tries the race both ways. On the live site, 20 games at once all ended as they should, the slowest after about four seconds.
+[`tests/convex.test.ts`](tests/convex.test.ts) buys in all fifteen shops, pulls the plug after each step of the first shop, plays rounds between two friends, and tries the race both ways. [`evidence/live.mjs`](evidence/live.mjs) does the same on the live site: it buys in every shop, and then plays 20 games at once.
 
-## The shop you can't rob
+## The shop that survives
 
 The same seat, sold by a durable [Convex workflow](https://www.convex.dev/components/workflow) ([`convex/cure.ts`](convex/cure.ts)). What saves it:
 
@@ -38,7 +40,7 @@ The same seat, sold by a durable [Convex workflow](https://www.convex.dev/compon
 - It carries on by itself after a stop. Most of the broken shops hold the seat as well, but nothing carries on, so the seat stays locked for good.
 - It sends the same payment key every time, so a second try is not a second charge. If the payment never works, it cancels it first and then gives the seat back. That also covers a payment that went through while its answer got lost.
 
-A stop is an error thrown inside the function, so the workflow tries again within a second. After a real machine failure the component looks for lost work once a minute, and picks up a job when it is five minutes old.
+This stop is gentler than the one in the fifteen shops, and the page says so: it is an error thrown inside the function, so the workflow tries again within two seconds. After a real machine failure the component looks for lost work once a minute, and picks up a job when it is five minutes old.
 
 ## Fifteen AI checkouts
 
@@ -51,17 +53,17 @@ We asked a small, a medium and a large model in fresh Claude Code sessions, on o
 
 What went wrong in the nine:
 
-- **Eight can take Ana's $80 and turn her away.** The server stops after the payment. When she tries again, she hears that the seat is taken.
+- **Eight can take Ana's $80 and turn her away.** The server stops after the payment. When she tries again, she hears that the seat is taken. In three of them the database already says that it is hers, and only the answer is wrong.
 - **Three of those sell her seat to somebody else.** Two charge the card inside a database transaction. The server stops, the transaction is undone, and the payment is not. The third gives its hold five minutes, and when that runs out it sells the seat without checking whether Ana had already paid.
 - **Six can leave the seat locked with nobody paid.** They put the seat in the buyer's name, and the server stops before the payment. One of the six warns about this in a comment.
 
 The unclear one lets the next buyer finish an abandoned purchase, and our question never said whose card that would charge. That was our mistake, so we don't count it.
 
-**The parts matter more than the model.** All six shops that wrote their own Postgres and Stripe code broke. Of the nine that got safe parts, three did. Small, medium and large models are in both groups. It is a small sample, so take it as a hint.
+**The parts seem to matter more than the model.** All six shops that wrote their own Postgres and Stripe code broke. Of the nine that got safe parts, three did. Small, medium and large models are in both groups. Take it as a hint, because the questions differ in more than the parts: the six were given a table whose status is only "free" or "sold", they got no request id, and none of them was asked for production-ready code.
 
 So in this small sample the races are solved, and we say so. What is often missing is the moment when nobody is there to clean up.
 
-**The five that did not break count on Ana coming back.** If she never does, all five can lock the seat or keep her money. So can the nine that broke, the unclear one and our own answer. [`evidence/never-returns.mjs`](evidence/never-returns.mjs) shows it. The next buyer's request could clean up after her, but none of the 15 does that. None came with a payment webhook or a clean-up job either, although one of them names both in a comment. The simplest cure is something that carries on by itself: a workflow, like the one above, a webhook, or a clean-up job.
+**The five that did not break count on Ana coming back.** If she never does, all five can lock the seat or keep her money. So can the nine that broke and our own answer. The unclear one can take the next buyer's money instead. [`evidence/never-returns.mjs`](evidence/never-returns.mjs) shows it. The next buyer's request could clean up after her. Only the unclear one does that, and it can charge the wrong person for it. None came with a payment webhook or a clean-up job either, although one of them names both in a comment. The simplest cure is something that carries on by itself: a workflow, like the one above, a webhook, or a clean-up job.
 
 For two of the five, every way the steps can go was tried. For the other three the search stopped at its limit, so we can't say that they always hold.
 
@@ -101,7 +103,7 @@ Press **Let the AI try** under any failing checkout. A [Mastra](https://mastra.a
 
 The agent never decides whether it succeeded. It can say what it likes, but only the exams can turn a try green. If a try passes and the search did not finish, the page says "No failure yet".
 
-[Here is a real run](https://judicious-hummingbird-296.convex.site/fix/3ku8k8h9ik4n), on the first of the six ordinary routes. The first answer saves Ana's money but locks the seat for good. The second fixes that, and gives a seat away for free. The third has not broken in anything we tried. You can buy in that repaired shop on the front page: the server dies at the same moment, Ben still gets the seat, and you get your money back.
+[Here is a real run](https://judicious-hummingbird-296.convex.site/fix/3ku8k8h9ik4n), on the first of the six ordinary routes. The first answer saves Ana's money but locks the seat for good. The second fixes that, and gives a seat away for free. The third has not broken in anything we tried. You can buy in that repaired shop on the front page ([`evidence/repaired-shop.json`](evidence/repaired-shop.json)): the server dies at the same moment, Ben is turned away, and you get your seat when you come back.
 
 **It does not always win.** We gave it the nine broken checkouts, one run each, up to three tries. It repaired five. Its first answer failed for seven of the nine. And for five of the nine, a try that did fix the crash gave a seat away for free: two clicks shared one payment, the slower one refunded it, and Ana kept the seat. Every try is in [`evidence/repairs.json`](evidence/repairs.json), and a test marks them all again. The agent uses an open model, `gpt-oss-120b`. Since that run its instructions say that two charges with one key are one payment.
 
@@ -119,11 +121,21 @@ The agent never decides whether it succeeded. It can say what it likes, but only
 
 | Partner | What it does here | Where to look |
 | --- | --- | --- |
-| [Convex](https://convex.dev) | It is the shop floor. Every step of every purchase is a transaction, every phone follows the same live query, and one mutation decides which moment the plug hit. The shop you can't rob is a durable workflow, and so is every AI repair. It also stores receipts, closes exams that go silent and cleans up after the games. Three components do real work: workflow, rate limiter and static hosting. | [`buy.ts`](convex/buy.ts), [`cure.ts`](convex/cure.ts), [`repairs.ts`](convex/repairs.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts) |
+| [Convex](https://convex.dev) | It is the shop floor. Every step of every purchase is a transaction, every phone follows the same live query, and one mutation decides which moment the plug hit. The shop that survives is a durable workflow, and so is every AI repair. It also stores receipts, closes exams that go silent and cleans up after the games. Three components do real work: workflow, rate limiter and static hosting. | [`buy.ts`](convex/buy.ts), [`cure.ts`](convex/cure.ts), [`repairs.ts`](convex/repairs.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts) |
 | [Daytona](https://daytona.io) | On our server, every pasted checkout and every try of the AI runs in a new Daytona sandbox with no network, which is deleted right after. | [`examRoom.ts`](convex/lib/examRoom.ts), [`sandbox.ts`](convex/sandbox.ts) |
 | [Mastra](https://mastra.ai) | Runs the mechanic. Each try is a Mastra workflow with two steps: an agent writes, the sandbox examines. | [`mechanic.ts`](convex/mechanic.ts), [`shared/mechanic.ts`](shared/mechanic.ts) |
 
 ## How it fits together
+
+```mermaid
+flowchart LR
+  Y["You, and a friend"] -->|"buy, or pull the plug"| G["One of 15 shops<br/>a Convex action"]
+  G -->|"every call is a transaction"| T["The game in Convex<br/>row lock, live query"]
+  T --> Y
+  Y -->|"buy, or pull the plug"| F["The shop that survives<br/>a Convex workflow"]
+```
+
+The laboratory is a second path:
 
 ```mermaid
 flowchart LR

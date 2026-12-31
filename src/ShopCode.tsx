@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DEFAULT_SHOP, REPAIRED_SHOP, stopsAfter } from "../shared/game";
+import { REPAIRED_SHOP, stopsAfter } from "../shared/game";
 import { REPO } from "./copy";
 
 /** The code is loaded when somebody asks for it, because all fifteen together are large. */
@@ -10,8 +10,8 @@ export async function loadShop(id: string) {
 
 async function codeOf(shop: string) {
   if (shop !== REPAIRED_SHOP) return (await loadShop(shop)).code;
-  const { default: repairs } = await import("../evidence/repairs.json");
-  return repairs.runs.find((r) => r.id === DEFAULT_SHOP)!.tries.at(-1)!.code;
+  const { default: repaired } = await import("../evidence/repaired-shop.json");
+  return repaired.tries.at(-1)!.code;
 }
 
 /** The shop's own code, with the call after which the server died. */

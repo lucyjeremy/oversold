@@ -2,7 +2,7 @@
 
 - **Project:** Oversold
 - **Event:** Build Break
-- **What it does:** You buy the last seat. Your card is charged, the server dies, and the shop says it's sold. Claude Code wrote that shop. We asked for 15, crashed them all, and 9 broke. You can buy from any of them, hold the plug yourself, or take a friend's seat with a link. One shop can't be robbed: it is a Convex workflow.
+- **What it does:** You buy the last seat. Your card is charged, the server dies, and the shop says it's sold. Claude Code wrote that shop. We asked for 15, crashed them all, and 9 broke. You can buy from any of them, hold the plug yourself, or take a friend's seat with a link. One shop survives every stop: it is a Convex workflow. Then take the question home, because your coding agent can answer it for your own checkout.
 - **Live app:** https://judicious-hummingbird-296.convex.site
 - **Repo:** https://github.com/lucyjeremy/oversold
 - **Frontend:** Convex static hosting
@@ -13,13 +13,13 @@
 - **Auth:** none. A game has one secret per player, and the live query never returns it
 - **AI models:** openai/gpt-oss-120b on Groq (repairs). The fifteen shops were written by Claude Code
 - **Started:** 2026-12-31T12:27:44Z
-- **Last updated:** 2026-12-31T18:23:14Z
+- **Last updated:** 2026-12-31T18:47:15Z
 
 ## Review it in two minutes
 
 1. Open the live app and press **Buy seat A1**. Eight seconds later you have paid and Ben has your seat. The shop is real AI code, and every step of it is a transaction in the Convex database.
-2. Press **Now you hold the plug** and take the seat from Ana, our bot. **Rob a friend** plays the same game on two phones, with a score. **Race Ben for it** is a fair race.
-3. Press **The shop that can't lose it**. Buy there, and pull its plug up to eight times while Ben tries to get in.
+2. Press **Now you hold the plug** and take the seat from Ana, our bot. **Rob a friend** plays the same game on two phones, with a score. **Race Ben for it** is a race that you can win.
+3. Press **Now try it on Convex**. Buy there, and pull its plug up to eight times while Ben tries to get in.
 4. Read `convex/buy.ts` (a stranger's code on a live database, with a server that can die between any two calls), `convex/cure.ts` (the workflow) and `convex/lib/judge.ts` (the verdict, with no AI in it).
 
 ## Checked, not claimed
@@ -27,16 +27,16 @@
 | What | Result | Run it |
 | --- | --- | --- |
 | Buying in all 15 shops on Convex, with a stop | 9 end red, 5 give you the seat, 1 is unclear because of our question | `npm test` |
-| The plug at every moment, two friends who press at once, the race both ways, strangers, spectators | Every ending is what the database says | `npm test` |
+| The plug after each step, two friends who press at once, the race both ways, strangers, spectators | Every ending is what the database says | `npm test` |
 | The workflow, stopped 8 times, with Ben at the door, a dead card, and a payment whose answer is lost | One charge, or the payment is cancelled and the seat is free again | `npm test` |
-| 20 games at once on the live site | All 20 ended right, the slowest after 4.2 seconds | by hand |
+| The live site: a purchase in every shop, then 20 games at once | All 16 end as their doors say, and all 20 end right, the slowest after 4.2 seconds | `node evidence/live.mjs` |
 | The same 15 in a simulation of every ordering | 0 break with two buyers, a double click or a declined card. 9 break in a crash | `npm run generate` |
 | The 6 ordinary routes as they were written, on Postgres (PGlite) | 6 of 6 break | `node evidence/crash-originals.mjs` |
 | If the buyer never comes back | All 14 that we count fail, and so does our own answer | `node evidence/never-returns.mjs` |
 | Our own answer, every situation with 2 or 3 clicks | 0 of 312 break it, in 280,128 orderings | `node evidence/our-answer.mjs` |
 | An AI repairing the 9 broken shops, three tries each | 5 repaired, and 7 first answers failed | `npm test` |
 
-78 tests run on every push.
+80 tests run on every push.
 
 ## Partner evidence
 
@@ -79,10 +79,9 @@ Recording the demo showed that a visitor's own code box still held the AI's code
 ### 2026-12-31 - 975848d
 Three independent reviews tried to break the new version, and all three were right about something.
 
-- The model answer was wrong again, when one of two clicks is declined. Fixed it by giving each hold one request and one payment. A new script attacks it with all 312 situations of two or three clicks (`shared/samples/box-office.js`, `evidence/our-answer.mjs`).
-- In **Pull the plug**, Ana's refusal was a fixed line. Now her second try runs the same function again. The workflow had no way out when the payment never works, and would have locked the seat like the checkouts we criticise. Now it gives the seat back (`convex/plug.ts`, now `convex/cure.ts`).
-- Three green tiles said "Holds" although the search had not finished. They say "No failure yet" now. The crash replay always shows the stop (`shared/engine.ts`, `src/Fifteen.tsx`, now `src/Doors.tsx`).
-- The live sale ran about eight buyers at a time, because each was its own scheduled job. Thirty at once sell the seat up to 30 times through the careless path, and still once through the mutation (`convex/live.ts`, since removed).
+- The model answer was wrong again, when one of two clicks is declined. Now each hold has one request and one payment, and a script attacks it with all 312 situations of two or three clicks (`shared/samples/box-office.js`, `evidence/our-answer.mjs`).
+- The workflow had no way out when the payment never works, and would have locked the seat like the checkouts we criticise. Now it gives the seat back (now in `convex/cure.ts`).
+- Three green tiles said "Holds" although the search had not finished (`shared/engine.ts`, now `src/Doors.tsx`).
 
 Ran the mechanic on the nine broken checkouts. It repaired five. For five of the nine, a try that fixed the crash gave a seat away for free (`evidence/repairs.json`).
 
@@ -108,3 +107,15 @@ The same four judges and one bug hunter went through the new front page. All of 
 - Every door says how we asked for that shop. The doors show something that we had missed: all six shops that wrote their own Postgres and Stripe code broke, and only three of the nine that got safe parts.
 - You can buy in the shop that the Mastra agent repaired and the Daytona sandbox passed. The seat is still gone, but you get your money back.
 - The buttons fit on a small laptop, before and after the game.
+
+### 2026-12-31 - HASH
+A third round with the same judges. Four of four said the same thing: nothing on the page is about the visitor's own work. Now every game ends with **Would your own checkout do this?** It copies a question for your coding agent, which finds the line where a stop hurts and who cleans up (`src/copy.ts`). We tried it on one of the fifteen routes, and it found the line, the missing webhook and a case that we had not listed.
+
+The judges also caught four false statements, and all of them are gone:
+
+- One shop said "You have paid" when the server had stopped before the payment.
+- The repaired shop sold code from another run than the one we linked. Now it is the same run, and it is in `evidence/repaired-shop.json`. In this one you keep your seat.
+- "Nobody loses money any more" was not true for a buyer who never comes back.
+- The stop in the workflow shop is gentler than the one in the fifteen shops: an error, not a dead machine. The page says so now, next to the button.
+
+And from the bug hunter: whoever opened a friend's link first kept the place for good, even the host who only wanted to look at it. Now the last one to open it before the first purchase gets it. On a laptop the link is also a QR code, so you can be your own friend. `evidence/live.mjs` buys in every shop on the live site and compares the endings with the doors.

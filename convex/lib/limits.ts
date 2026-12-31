@@ -13,8 +13,9 @@ const limits = new RateLimiter(components.rateLimiter, {
   // Counted in AI requests. A repair takes three.
   ai: { kind: "token bucket", rate: 90, period: 24 * HOUR, capacity: 60 },
   aiEach: { kind: "token bucket", rate: 12, period: HOUR, capacity: 9 },
-  game: { kind: "token bucket", rate: 1500, period: HOUR, capacity: 60 },
-  gameEach: { kind: "token bucket", rate: 240, period: HOUR, capacity: 40 },
+  // A whole office can sit behind one address.
+  game: { kind: "token bucket", rate: 1800, period: HOUR, capacity: 150 },
+  gameEach: { kind: "token bucket", rate: 900, period: HOUR, capacity: 80 },
 });
 
 export async function take(ctx: MutationCtx, name: "sampleExam" | "sandboxExam" | "game" | "ai", count = 1) {

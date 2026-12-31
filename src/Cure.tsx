@@ -1,10 +1,12 @@
 import { ConvexError } from "convex/values";
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { CURE_CODE } from "../shared/cureCode.generated";
 import { REPO, WORKFLOW_PROMPT } from "./copy";
+import { CopyButton } from "./CopyButton";
+import { play as sound } from "./sound";
 import { Ticket } from "./Ticket";
 
 const MAX_STOPS = 8;
@@ -19,7 +21,6 @@ const TEXT: Record<string, string> = {
 export function Cure() {
   const [cureId, setCureId] = useState<Id<"cures"> | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const open = useMutation(api.cure.open);
   const pull = useMutation(api.cure.pull);
   const cure = useQuery(api.cure.watch, cureId ? { cureId } : "skip");
@@ -34,34 +35,54 @@ export function Cure() {
     return () => clearTimeout(timer);
   }, [cureId, lines, done]);
 
+  const [busy, setBusy] = useState(false);
   async function start() {
     setNotice(null);
     setCureId(null);
+    setBusy(true);
     try {
-      setCureId(await open());
+      const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 6000));
+      setCureId(await Promise.race([open(), late]));
     } catch (error) {
       if (error instanceof ConvexError) return setNotice(String(error.data));
       console.error("cure", error);
-      setNotice("The box office does not answer. Try again in a moment.");
+      setNotice("The box office does not answer. Check your connection and try again.");
+    } finally {
+      setBusy(false);
     }
   }
 
+  const last = cure?.log.at(-1);
+  useEffect(() => {
+    if (last === "stopped") sound("down");
+    if (last === "charged") sound("stamp");
+    if (last === "told") sound("win");
+  }, [last, lines]);
+
+  // Buy turns into the plug. The keyboard stays on it.
+  const counter = useRef<HTMLDivElement>(null);
+  const touched = useRef(false);
+  const stage = done ? "done" : cure ? "plug" : "buy";
+  useEffect(() => {
+    if (touched.current && document.activeElement === document.body) counter.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  }, [stage]);
+
   return (
-    <section className="cure" id="cure">
+    <section className="cure" id="cure" onPointerDown={() => (touched.current = false)} onKeyDown={() => (touched.current = true)}>
       <div className="cure-words">
-        <h2 aria-live="polite">{!done ? "Now try to rob this one." : cure!.stops === 0 ? <>You never pulled the plug. <em>You paid once.</em></> : <>You stopped it {cure!.stops === 1 ? "once" : `${cure!.stops} times`}. <em>You paid once.</em></>}</h2>
+        <h2 aria-live="polite">{!done ? "Now try to break this one." : cure!.stops === 0 ? <>You never pulled the plug. <em>You paid once.</em></> : <>You stopped it {cure!.stops === 1 ? "once" : `${cure!.stops} times`}. <em>You paid once.</em></>}</h2>
         <p>
           The same seat, but this shop is a Convex workflow. It holds the seat first, so Ben can't get in, and it carries on after every stop.
           Buy, and pull the plug up to eight times.
         </p>
-        <div className="counter">
-          {done && (
-            <button className="button big" onClick={() => navigator.clipboard.writeText(WORKFLOW_PROMPT).then(() => setCopied(true), () => setNotice("Your browser blocked the copy. The code is below."))}>
-              {copied ? "Copied for your agent" : "Copy it for your app"}
-            </button>
-          )}
+        <p className="small">
+          Here a stop is an error inside the function, so the workflow is back within two seconds. After a dead machine, Convex picks the
+          job up by itself, but that takes minutes. The seat stays held.
+        </p>
+        <div className="counter" ref={counter}>
+          {done && <CopyButton className="button big" text={WORKFLOW_PROMPT} label="Copy it for your app" done="Copied for your agent" />}
           {!cureId || done || stuck
-            ? <button className={done ? "button ghost" : "button big"} onClick={() => void start()}>{done || stuck ? "Again" : "Buy in this shop, $80"}</button>
+            ? <button className={done ? "button ghost" : "button big"} disabled={busy} onClick={() => void start()}>{busy ? "Buying..." : done || stuck ? "Again" : "Buy in this shop, $80"}</button>
             : <button className="button big red plug-button" disabled={!cure || cure.stops >= MAX_STOPS} onClick={() => void pull({ cureId })}>
                 {cure && cure.stops >= MAX_STOPS ? "The plug needs a rest" : "Pull the plug"}
               </button>}

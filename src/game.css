@@ -18,6 +18,7 @@ html:has(.house) { background: #120f0a; }
 .house p.small a { color: var(--stock); }
 .house .top span { display: flex; gap: 22px; align-items: baseline; }
 .house .top .link { font-size: inherit; }
+.house .top i { font-style: normal; }
 .house .link { color: var(--stock); }
 
 /* ---- the stage */
@@ -78,6 +79,10 @@ ol.told { list-style: none; min-height: 118px; font-size: 14px; line-height: 1.7
 .house .button.big { min-height: 66px; min-width: 290px; font-size: 34px; border-radius: 8px; }
 .plug-button { box-shadow: 0 7px 0 #7d1207; }
 .plug-button:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 2px 0 #7d1207; }
+.punch { font-size: 15px; font-weight: 700; }
+.order { font: 800 clamp(20px, 2.4vw, 25px)/1.2 var(--display); }
+.plug-button.now { animation: now .5s ease-in-out infinite alternate; }
+@keyframes now { to { background: #ff5a41; border-color: #ff5a41; box-shadow: 0 7px 0 #7d1207, 0 0 0 9px rgba(255, 90, 65, .35); } }
 .score-line { font: 800 26px/1 var(--display); color: var(--stock); text-transform: uppercase; }
 .clock { font: 800 24px/1 var(--display); color: var(--stock); min-width: 9ch; text-align: left; }
 .after { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 14px; width: 100%; }
@@ -87,6 +92,12 @@ ol.told { list-style: none; min-height: 118px; font-size: 14px; line-height: 1.7
 .choices { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; }
 .invite { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: min(620px, 100%); }
 .invite input { flex: 1 1 100%; background: #211b11; border: 1px solid #6d5f43; border-radius: 6px; padding: 12px 14px; font-size: 13px; text-align: center; color: inherit; }
+.own { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 16px; font-size: 14px; }
+.own .button { min-height: 46px; }
+.copy-me { flex: 1 1 100%; width: min(620px, 100%); height: 150px; padding: 12px; border-radius: 6px; font: 400 12px/1.5 var(--mono); }
+.scan { display: none; }
+@media (min-width: 761px) and (hover: hover) { .scan { display: flex; align-items: center; gap: 18px; text-align: left; font-size: 13px; color: #b8a98a; max-width: 440px; } }
+.qr { flex: none; width: 118px; height: 118px; border-radius: 6px; }
 .see-code { width: min(860px, 100%); text-align: left; font-size: 12.5px; }
 .see-code summary { cursor: pointer; color: #b8a98a; width: fit-content; margin-inline: auto; padding: 6px 0; }
 .cure .see-code summary { margin-inline: 0; }
@@ -141,13 +152,15 @@ ol.told { list-style: none; min-height: 118px; font-size: 14px; line-height: 1.7
   .counter { width: 100%; }
   .choices { width: 100%; }
   .counter .button { flex: 1 1 100%; }
+  .stage.ended .counter .ghost { flex: 1 1 40%; padding-inline: 8px; }
+  .punch { font-size: 13px; }
   .clock { text-align: center; }
   .street { grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .door-way { min-height: 168px; padding: 10px; border-radius: 54px 54px 6px 6px; }
   .door-way b { font-size: 44px; }
   .door-way strong { font-size: 18px; }
   .door-way span { font-size: 10.5px; line-height: 1.3; }
-  .door-way::after { right: 9px; top: 46%; }
+  .door-way::after { display: none; }
   .cure { grid-template-columns: minmax(0, 1fr); gap: 26px; padding: 56px 0 20px; }
   .tickets { grid-template-columns: 1fr; gap: 8px; }
   .tickets li { min-height: 0; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; }
@@ -160,16 +173,17 @@ ol.told { list-style: none; min-height: 118px; font-size: 14px; line-height: 1.7
   .house .top { padding: 10px 0; }
   .stage h1 { font-size: min(6.7vw, 13svh); }
   .stage h1 span, .stage h1 em { display: inline-block; }
-  .stage .ticket-wrap { width: min(620px, 80svh); }
-  .stage .seat-no { font-size: min(152px, 21svh); }
-  .stage .seat-name strong { font-size: min(58px, 8.4svh); }
-  .stage .stamp { font-size: min(38px, 5.2svh); }
+  .stage .ticket-wrap { width: min(740px, 94svh); }
+  .stage .seat-no { font-size: min(184px, 24svh); }
+  .stage .seat-name strong { font-size: min(70px, 9.6svh); }
+  .stage .seat-stub b { font-size: min(56px, 7.6svh); }
+  .stage .stamp { font-size: min(45px, 6svh); }
   .stage .seat-main { padding: 12px 18px 10px 22px; gap: 2px; }
   .stage .told { min-height: 98px; line-height: 1.6; font-size: 13.5px; }
   .stage .told .told-no { font-size: 22px; }
   .stage.ended .told { min-height: 0; }
   .house .stage .button.big { min-height: 58px; font-size: 30px; min-width: 250px; }
-  .lamps { width: min(620px, 80svh); }
+  .lamps { width: min(740px, 94svh); }
   .lamps li { padding: 6px 6px 5px; }
 }
 /* A phone on its side: the ticket on the left, the story and the button on the right. */
@@ -200,6 +214,7 @@ ol.told { list-style: none; min-height: 118px; font-size: 14px; line-height: 1.7
 @media (max-width: 370px) {
   .house .top { font-size: 12px; }
   .house .top span { gap: 14px; white-space: nowrap; }
+  .house .top i { display: none; }
   .street { gap: 8px; }
   .door-way { padding: 8px; }
 }

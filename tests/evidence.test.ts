@@ -4,6 +4,7 @@ import { neverReturns } from "../evidence/never-returns.mjs";
 import { attack, situations } from "../evidence/our-answer.mjs";
 import evidence from "../evidence/ai-checkouts.json";
 import repairs from "../evidence/repairs.json";
+import repaired from "../evidence/repaired-shop.json";
 import { compile } from "../shared/compile";
 import { everyOrdering, runExam } from "../shared/engine";
 import { EVIDENCE } from "../shared/evidence.generated";
@@ -78,4 +79,10 @@ test("the AI's repairs of the nine still get the marks they got", async () => {
   expect(repairs.runs.filter((r) => r.tries.at(-1)!.passed)).toHaveLength(5);
   expect(repairs.runs.filter((r) => !r.tries[0].passed)).toHaveLength(7);
   expect(repairs.runs.filter((r) => r.tries.some((t) => t.broke.includes("double-click: seat-not-paid")))).toHaveLength(5);
+}, 60_000);
+
+test("the shop on the front page failed twice before it passed", async () => {
+  const marks = await Promise.all(repaired.tries.map((t) => runExam(compile(t.code))));
+  expect(marks.map((r) => r.passed)).toEqual([false, false, true]);
+  expect(repaired.tries.map((t) => t.passed)).toEqual([false, false, true]);
 }, 60_000);

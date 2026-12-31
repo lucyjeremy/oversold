@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { MAX_SOURCE } from "../shared/compile";
 import { fitsTheTest, outOfReach } from "../shared/mechanic";
@@ -13,8 +13,8 @@ import { useBrowserExam } from "./useBrowserExam";
 
 /** The laboratory behind the shops: five exams for a checkout in the shape that they need. */
 export function TestPage() {
-  const [tab, setTab] = useState<SampleId | "yours">("yours");
   const [yours, setYours] = useState(loadDraft);
+  const [tab, setTab] = useState<SampleId | "yours">(yours.trim() ? "yours" : SAMPLES[0].id);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -30,6 +30,9 @@ export function TestPage() {
   const ready = !!source.trim() && !beyond && !shapeless && !(tab === "yours" && tooLong);
   const result = exam.state === "done" && exam.source === source ? exam.report : null;
   const noSandbox = tab === "yours" && front?.sandbox === false;
+
+  // An empty form says nothing. Start with a checkout that sells the seat twice.
+  useEffect(() => { if (tab !== "yours") run(sampleSource(tab)); }, []);
 
   function pick(id: SampleId | "yours") {
     setTab(id);

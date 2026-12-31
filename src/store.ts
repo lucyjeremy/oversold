@@ -1,4 +1,4 @@
-/** Small things that only this browser needs. Storage can be off, and then a reload just starts over. */
+/** Small things that only this browser needs. Without storage the games still work, but a reload forgets your place in one. */
 export const tokenKey = (slug: string) => `seat-${slug}`;
 
 export function recall(key: string): string | null {

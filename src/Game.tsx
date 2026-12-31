@@ -2,7 +2,9 @@ import { ConvexError } from "convex/values";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
-import { DEFAULT_SHOP, isUnclear, outcome, RECORDED, REPAIRED_SHOP, winnerOf, type Line, type Mode, type Outcome, type Role, type View } from "../shared/game";
+import { DEFAULT_SHOP, hadSafeParts, isUnclear, outcome, RECORDED, REPAIRED_SHOP, winnerOf, type Line, type Mode, type Outcome, type Role, type View } from "../shared/game";
+import { OWN_PROMPT } from "./copy";
+import { CopyButton } from "./CopyButton";
 import { Invite } from "./Invite";
 import { ShopCode } from "./ShopCode";
 import { play as sound } from "./sound";
@@ -52,18 +54,20 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
   const you: Role | null = view?.you ?? (mode === "friend" ? null : mode === "thief" ? "second" : "first");
   const names = NAMES[mode === "friend" ? (you ? `friend-${you}` : "watch") : mode];
 
-  // --- a friend takes the free place, and whoever comes after that can only watch
+  // --- a friend takes the free place, and whoever comes too late can only watch
   const joining = useRef(false);
+  const stranger = live?.you === null;
   useEffect(() => {
-    if (!friendSlug || token || joining.current) return;
-    joining.current = true;
+    if (!friendSlug || joining.current || (token && !live)) return;
+    joining.current = true; // Once for each time that the page is opened, or two tabs would fight for the place.
+    if (token && !stranger) return;
     join({ slug: friendSlug }).then((mine) => {
       if (!mine) return;
       // A friend may close the tab and tap the link again. The host may want to try both sides in two tabs.
       keep(tokenKey(friendSlug), mine, true);
       setToken(mine);
     }, (error) => console.error("join", error));
-  }, [friendSlug, token, join]);
+  }, [friendSlug, token, join, live, stranger]);
 
   const fail = (error: unknown) => {
     if (error instanceof ConvexError) return setNotice(String(error.data));
@@ -121,7 +125,8 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
   }, [play, start]);
 
   // --- what the visitor sees now
-  const idle = !view || view.log.length === 0;
+  // In the games that start with your own press, an empty log means that the press is on its way.
+  const idle = (!view || view.log.length === 0) && !(slug && (mode === "robbed" || mode === "race"));
   const stopAt = log.findIndex((l) => l.what === "stopped");
   const stopped = stopAt >= 0;
   const firstRun = stopped ? log.slice(0, stopAt) : log;
@@ -133,7 +138,9 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
   const myTurn = !end && stopped && !dark && !waiting;
   const canRetry = you === "first" && myTurn && presses < 2 && (mode !== "robbed" || otherIsDone);
   const sold = firstRun.some((l) => l.what === "saved");
+  const watching = mode === "friend" && !!live && !you;
   const canGrab = you === "second" && myTurn && !sold && presses < 1;
+  const ready = idle && !busy && !waiting;
   const paid = paidIn(log);
   const owner = log.at(-1)?.owner ?? null;
   const head = end ? ENDS[names.kind](end, names, mode) : null;
@@ -170,6 +177,23 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
     void act(() => buy({ slug, token }));
   };
 
+  // --- a link that does not open, and a game in which nothing happens any more
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    setLost(false);
+    if (!opening || !friendSlug) return;
+    const timer = setTimeout(() => setLost(true), PATIENCE);
+    return () => clearTimeout(timer);
+  }, [opening, friendSlug]);
+  const [stalled, setStalled] = useState(false);
+  const running = !!slug && !idle && !end && !canRetry && !canGrab;
+  useEffect(() => {
+    setStalled(false);
+    if (!running) return;
+    const timer = setTimeout(() => setStalled(true), 15_000);
+    return () => clearTimeout(timer);
+  }, [running, lines, id]);
+
   // You did not press again, so we do it. The story needs an end.
   useEffect(() => {
     if (mode !== "robbed" || !canRetry) return;
@@ -203,15 +227,16 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
   const score = mode === "race" && ben.you + ben.ben > 0 ? `You ${ben.you}, Ben ${ben.ben}` : total && total[0] + total[1] > 0 ? `You ${total[0]}, your friend ${total[1]}` : null;
   // When it is over, one line stays: what somebody was told, or else the last thing that happened.
   const lastWord = Math.max(log.map((l) => l.what === "told yes" || l.what === "told no").lastIndexOf(true), stopAt);
-  const lamps = (mode === "thief" || (mode === "friend" && you !== "first")) && !alone && !gone && !opening;
+  const lamps = (mode === "thief" || (mode === "friend" && you === "second")) && !alone && !gone && !opening;
 
   return (
     <section className={`stage ${dark ? "dark" : ""} ${end ? "ended" : ""}`} aria-label="The last seat" onPointerDown={() => (touched.current = false)} onKeyDown={() => (touched.current = true)}>
       <h1 aria-live="polite" className={head ? `head-${head.tone}` : ""}>
         {gone ? <><span>This seat</span> <em className="calm">is gone.</em></>
           : head ? <><span>{head.lines[0]}</span> <em>{head.lines[1]}</em></>
-          : stopped && you === "first" ? <><span>The server died.</span> <em className="calm">You have paid.</em></>
+          : stopped && you === "first" ? <><span>The server died.</span> <em className="calm">{paid.first > 0 ? "You have paid." : "You had not paid yet."}</em></>
           : you === "second" ? <><span>You hold</span> <em className="calm">the plug.</em></>
+          : watching ? <><span>Two people</span> <em className="calm">want one seat.</em></>
           : <><span>One seat left.</span> <em className="calm">Buy it.</em></>}
       </h1>
 
@@ -229,15 +254,20 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
       )}
 
       <ol className="told" aria-live="polite">
-        {idle && !busy && !gone && !opening && !alone && you === "first" && <li className="hint">{mode === "friend" ? "Pretend card, real database. Your friend is up to something." : "Pretend card, real database. Something will go wrong."}</li>}
-        {opening && <li className="hint">Opening the link...</li>}
+        {ready && !gone && !opening && !alone && you === "first" && <li className="hint">{mode === "friend" ? "Pretend card, real database. Your friend is up to something." : "Claude Code wrote this shop. Pretend card, real database."}</li>}
+        {opening && <li className="hint">{lost ? "The box office does not answer. Check your connection." : friendSlug ? "Opening the link..." : "One moment..."}</li>}
         {gone && <li className="hint">A link works for one day. There is always another seat.</li>}
         {log.map((l, i) => ({ l, i, text: tell(l, i, log, told, names) })).filter((x) => x.text && (!end || x.i === lastWord)).slice(-4).map(({ l, i, text }) => (
           <li key={i} className={l.what.replaceAll(" ", "-")}>{text}</li>
         ))}
       </ol>
 
+      {lamps && !end && !stopped && <p className="order">{paid.first > 0 && !sold ? "Now!" : `Wait until ${mode === "thief" ? "Ana" : "your friend"} has paid. Then pull the plug and buy the seat.`}</p>}
       {score && <p className="score-line">{score}</p>}
+
+      {end && end !== "early" && shop !== REPAIRED_SHOP && (
+        <p className="punch">Claude Code wrote this shop. <button className="link" onClick={() => onMore("shops")}>9 of its 15 shops broke.</button></p>
+      )}
 
       <div className="counter" ref={counter}>
         {end ? choices()
@@ -245,24 +275,37 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
           : alone ? <Invite slug={slug!} onBot={() => void start("thief", DEFAULT_SHOP)} />
           : you === "first" ? (
             <>
-              <button className="button big red" disabled={!canRetry && !(idle && !busy)} onClick={() => (idle && mode === "robbed" ? void start("robbed", shop) : again())}>
-                {idle && !busy ? "Buy seat A1, $80" : canRetry ? "Try again" : waiting || presses > 1 ? "Trying again..." : stopped ? "No answer" : "Buying..."}
+              <button className="button big red" disabled={!canRetry && !ready} onClick={() => (ready && mode === "robbed" ? void start("robbed", shop) : again())}>
+                {ready ? "Buy seat A1, $80" : canRetry ? "Try again" : !stopped ? "Buying..." : waiting || presses > 1 ? "Trying again..." : "No answer"}
               </button>
-              {idle && !busy && mode === "robbed" && <button className="button ghost" onClick={() => void start("friend", DEFAULT_SHOP)}>Rob a friend</button>}
+              {ready && mode === "robbed" && <button className="button ghost" onClick={() => void start("friend", DEFAULT_SHOP)}>Rob a friend</button>}
             </>
           ) : you === "second" ? (
             canGrab ? <><button className="button big" onClick={again}>Buy it now</button>{mode === "thief" && <Countdown from={ANA_BACK} />}</>
               : waiting || presses > 0 ? <button className="button big" disabled>Buying...</button>
-              : <button className="button big red plug-button" disabled={busy || idle || stopped} onClick={() => slug && token && void act(() => pull({ slug, token }))}>Pull the plug</button>
-          ) : null}
+              : <button className={`button big red plug-button ${paid.first > 0 && !sold && !stopped ? "now" : ""}`} disabled={busy || idle || stopped} onClick={() => slug && token && void act(() => pull({ slug, token }))}>Pull the plug</button>
+          ) : watching || lost ? <a className="button big" href="/">Buy a seat yourself</a> : null}
       </div>
 
       {end ? (
         <div className="after">
           <p>{after(mode, end, names, shop)}</p>
+          {mode === "robbed" && shop !== REPAIRED_SHOP && (
+            <p>
+              Of the nine that broke, three sell your seat, five keep your $80 and say no, and one locks the seat.
+              {shop === DEFAULT_SHOP && <> A Mastra agent has repaired this one. <button className="link" onClick={() => void start("robbed", REPAIRED_SHOP)}>Buy from the repaired shop</button></>}
+            </p>
+          )}
+          {end !== "early" && you && (
+            <div className="own">
+              <b>Would your own checkout do this?</b>
+              <CopyButton className="button ghost" text={OWN_PROMPT} label="Copy the question for your agent" done="Copied. Paste it into your agent" />
+            </div>
+          )}
           <ShopCode shop={shop} />
         </div>
-      ) : <p className="small">{small(mode, you, idle, alone, stopped, sold, gone || opening)}</p>}
+      ) : <p className="small">{small(mode, you, idle, alone, stopped, sold, gone || opening, otherIsDone)}</p>}
+      {stalled && !end && <p className="small">Nothing moves. <button className="link" onClick={() => void start(mode === "friend" ? "robbed" : mode, mode === "friend" ? DEFAULT_SHOP : shop)}>Start again</button></p>}
       {mode === "friend" && you === "second" && !alone && idle && <Quiet onBot={() => void start("thief", DEFAULT_SHOP)} />}
       {recorded && <p className="small">{recorded.why}, so this is a recording of a real game.</p>}
       {notice && <p className="notice" role="alert">{notice}</p>}
@@ -274,15 +317,15 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
     const plug = <button key="plug" className="button big" onClick={() => void start("thief", DEFAULT_SHOP)}>{mode === "thief" ? "Again" : "Now you hold the plug"}</button>;
     const friend = <button key="friend" className="button ghost" onClick={() => void start("friend", DEFAULT_SHOP)}>Rob a friend</button>;
     const race = <button key="race" className={mode === "race" ? "button big" : "button ghost"} onClick={() => void start("race", DEFAULT_SHOP)}>{mode === "race" ? "Race again" : "Race Ben for it"}</button>;
-    const cure = <button key="cure" className="button ghost" onClick={() => onMore("cure")}>The shop that can't lose it</button>;
+    const cure = <button key="cure" className="button ghost" onClick={() => onMore("cure")}>Now try it on Convex</button>;
     const shops = <button key="shops" className="button ghost" onClick={() => onMore("shops")}>Buy from another shop</button>;
     if (mode === "friend") {
       if (!you) return <a className="button big" href="/">Buy a seat yourself</a>;
-      return <><button className="button big" disabled={busy} onClick={() => slug && token && void act(() => swap({ slug, token }))}>Swap sides</button>{shops}</>;
+      return <><button className="button big" disabled={busy} onClick={() => slug && token && void act(() => swap({ slug, token }))}>Swap sides</button>{friend}{shops}</>;
     }
     if (mode === "race") return <>{race}<button className="button ghost" onClick={() => void start("thief", DEFAULT_SHOP)}>Hold the plug</button>{friend}{cure}</>;
     if (mode === "thief") return <>{plug}{friend}{race}{cure}</>;
-    if (shop === REPAIRED_SHOP) return <><button className="button big" onClick={() => onMore("cure")}>The shop that can't lose it</button>{shops}</>;
+    if (shop === REPAIRED_SHOP) return <><button className="button big" onClick={() => onMore("cure")}>Now try it on Convex</button>{shops}</>;
     return shop === DEFAULT_SHOP ? <>{plug}{cure}{race}{friend}</> : <>{plug}{shops}{cure}</>;
   }
 }
@@ -419,38 +462,40 @@ const ENDS: Record<Names["kind"], (end: Outcome, names: Names, mode: Mode) => He
 
 function after(mode: Mode, end: Outcome, names: Names, shop: string) {
   if (shop === REPAIRED_SHOP) {
-    return "We stopped the server right after your payment, as before. A Mastra agent wrote this shop on its third try, after a Daytona sandbox had failed the first two. Nobody loses money any more. The seat still goes to whoever comes first.";
+    return "We stopped the server right after your payment, as before. This time the shop knew you when you came back. A Mastra agent wrote it on its third try, after a Daytona sandbox had failed the first two. Had you walked away, it would still have kept your money and locked the seat.";
   }
   if (mode === "robbed") {
-    if (isUnclear(shop)) return "We don't count this shop. Another buyer can finish a purchase that you left behind, and our question never said whose card that should charge.";
+    if (isUnclear(shop)) return "You came back, so the seat is yours. But if you never do, the next buyer can finish your purchase, and our question never said whose card pays. So we leave this shop out of the 9.";
     if (end === "yours") return "We stopped the server right after your payment. This shop found the payment when you came back. Had you walked away, it would have kept your money and locked the seat.";
     const why = end === "locked"
       ? "We stopped the server just before your payment. The seat is in your name, unpaid, until somebody repairs it by hand."
       : end === "refused"
-        ? "We stopped the server right after your payment. The seat is in your name now, and nobody can have it."
+        ? hadSafeParts(shop)
+          ? "We stopped the server right after your payment. The seat is held for you now, and nobody finishes the sale. So nobody can have it."
+          : "We stopped the server right after your payment. The database says that the seat is yours, but the shop does not know its own buyer."
         : `We stopped the server right after your payment, and we let Ben in first.${shop === DEFAULT_SHOP ? " Had you been back before him, this shop would have given you the seat." : ""}`;
-    return `${why} Claude Code wrote this shop. We asked for 15, crashed them all, and 9 broke.`;
+    return why;
   }
   if (mode === "race") {
     return end === "robbed" ? "Ben never comes at the same moment. The shop has your money, and it does not know you any more." : "The shop charges with a key, so your second try cost nothing. It only works because you were faster.";
   }
   const them = names.first;
   if (end === "robbed") return `${names.second === "You" ? "You paid $80 too." : "Both paid."} One seat, $160. The shop forgot ${them === "Ana" ? "Ana" : them.toLowerCase()} when its server died.`;
-  if (end === "early") return "The payment was not through, so nobody lost anything. Wait until the card is charged.";
+  if (end === "early") return `The payment was not through, so nobody lost anything.${names.kind === "them" ? " Wait until the card is charged." : ""}`;
   if (end === "late") return "The shop had already saved the sale. The dangerous moment is between the payment and that.";
   if (end === "refused") return `The sale was saved, but the server died before ${them === "Ana" ? "Ana" : them.toLowerCase()} heard about it. On the second try, the shop does not know its own buyer.`;
   if (end === "came back") return "The payment has a key, so the second try cost nothing. Whoever is first after the stop gets the seat.";
   return "";
 }
 
-function small(mode: Mode, you: Role | null, idle: boolean, alone: boolean, stopped: boolean, sold: boolean, away: boolean) {
+function small(mode: Mode, you: Role | null, idle: boolean, alone: boolean, stopped: boolean, sold: boolean, away: boolean, otherIsDone: boolean) {
   if (away) return "";
-  if (mode === "race") return stopped ? "Be faster than Ben." : "The server will die again. This time Ben comes when he comes.";
+  if (mode === "race") return otherIsDone ? "Ben was faster. Hear what the shop tells you." : stopped ? "Be faster than Ben." : "The server will die again. This time Ben comes when he comes.";
   if (mode === "robbed") return "";
   if (!you) return "Two people are playing. You are watching.";
-  if (you === "first") return idle ? "" : stopped ? "Be faster than your friend." : "Pretend card, real database.";
+  if (you === "first") return idle ? "" : sold && stopped ? "The sale is saved in your name. See if the shop knows it." : stopped ? "Be faster than your friend." : "Pretend card, real database.";
   const them = mode === "thief" ? "Ana" : "your friend";
   if (alone) return "Your friend gets the Buy button, and you get the plug.";
   if (stopped) return sold ? `The sale is saved, but nobody told ${them}. Watch what the shop says now.` : `The seat is free again. Be faster than ${them}.`;
-  return mode === "thief" ? "Ana is our bot. Pull the plug after she has paid, then buy her seat." : idle ? "Your friend is here. Wait for the card." : "Pull the plug after your friend has paid, then buy the seat.";
+  return mode === "thief" ? "Ana is our bot." : idle ? "Your friend is here." : "";
 }

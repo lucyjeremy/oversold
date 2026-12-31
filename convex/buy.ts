@@ -93,7 +93,7 @@ async function die(ctx: MutationCtx, runId: Id<"runs">) {
   await ctx.db.patch("games", game._id, { log, hours: hour ? 1 : 0, lock: null });
   // You are robbed: Ben comes along. A fair race: nobody knows when he comes. You hold the plug: Ana comes back.
   if (game.mode === "robbed") await bot(ctx, game, "second", 200);
-  if (game.mode === "race") await bot(ctx, game, "second", 1300 + Math.random() * 1900);
+  if (game.mode === "race") await bot(ctx, game, "second", 900 + Math.random() * 1700);
   if (game.mode === "thief") await bot(ctx, game, "first", 4500);
 }
 
@@ -111,7 +111,7 @@ export const open = mutation({
     const slug = newSlug();
     const token = newSlug() + newSlug();
     const gameId = await ctx.db.insert("games", { slug, shop, mode, round: 1, ...fresh(), tokens: [token], buyer: mode === "robbed" || mode === "race" ? 0 : 1, wins: [0, 0] });
-    if (mode === "thief") await bot(ctx, (await ctx.db.get("games", gameId))!, "first", 900);
+    if (mode === "thief") await bot(ctx, (await ctx.db.get("games", gameId))!, "first", 1600);
     return { slug, token };
   },
 });
@@ -186,7 +186,8 @@ async function sell(ctx: ActionCtx, runId: Id<"runs">): Promise<null> {
       stop();
       return await new Promise<never>(() => {});
     }
-    if (!quiet) await new Promise((resolve) => setTimeout(resolve, job.beat));
+    // The moment after the payment is the one to aim at, so it lasts longer.
+    if (!quiet) await new Promise((resolve) => setTimeout(resolve, op.do === "charge" && job.beat === SLOW ? 2600 : job.beat));
     return answer.value;
   };
   const row = async (key: string, lock = false) => JSON.parse(((await call({ do: "read", key, lock })) as string | null) ?? "null");
@@ -264,14 +265,18 @@ export const pull = mutation({
 });
 
 /** A friend opens the link. The first one gets the free place, and everybody after that can watch. */
+/**
+ * The friend's place. Before the first purchase it goes to whoever opened the link last, because people open
+ * a link in one app and go on in another. After that it is taken.
+ */
 export const join = mutation({
   args: { slug: v.string() },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, { slug }) => {
     const game = await find(ctx, slug);
-    if (!game || game.mode !== "friend" || game.tokens.length >= 2) return null;
+    if (!game || game.mode !== "friend" || (game.tokens.length >= 2 && (game.round > 1 || game.log.length > 0))) return null;
     const token = newSlug() + newSlug();
-    await ctx.db.patch("games", game._id, { tokens: [...game.tokens, token] });
+    await ctx.db.patch("games", game._id, { tokens: [game.tokens[0], token] });
     return token;
   },
 });

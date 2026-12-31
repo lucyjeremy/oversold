@@ -42,7 +42,7 @@ export function Home({ friendSlug }: { friendSlug?: string }) {
         <a className="mark" href="/">Oversold</a>
         <span>
           <button className="link" aria-pressed={loud} onClick={() => setLoud(toggle())}>Sound {loud ? "on" : "off"}</button>
-          <a href={REPO}>Code on GitHub</a>
+          <a href={REPO}>Code<i> on GitHub</i></a>
         </span>
       </header>
       <main>
