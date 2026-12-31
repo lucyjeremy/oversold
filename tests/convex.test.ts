@@ -1,10 +1,12 @@
 /// <reference types="vite/client" />
 import rateLimiter from "@convex-dev/rate-limiter/test";
+import workflow from "@convex-dev/workflow/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { runExam } from "../shared/engine";
+import { anaLost, anaPaid, ending } from "../shared/plug";
 import { sampleHandler, sampleSource } from "../shared/samples";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -12,6 +14,7 @@ const modules = import.meta.glob("../convex/**/*.ts");
 function setup() {
   const t = convexTest(schema, modules);
   rateLimiter.register(t);
+  workflow.register(t);
   return t;
 }
 
@@ -184,3 +187,38 @@ test("a repair keeps every version, and a stopped one can't be changed", async (
   expect(seen).toMatchObject({ status: "failed", error: "Stopped." });
   expect(seen!.attempts.map((a) => a.code)).toEqual(["x"]);
 });
+
+test("a repair of one of the fifteen is found by its id, not by what the visitor sends", async () => {
+  withMechanic();
+  const t = setup();
+  const slug = await t.mutation(api.repairs.start, { source: "something else", sampleId: "stack-small-plain" });
+  expect(await t.mutation(api.repairs.start, { source: "", sampleId: "stack-small-plain" })).toBe(slug);
+  const mine = await t.mutation(api.repairs.start, { source: "my code", sampleId: "no-such-id" });
+  const row = await t.run((ctx) => ctx.db.query("repairs").withIndex("by_slug", (q) => q.eq("slug", mine)).unique());
+  expect(row).toMatchObject({ source: "my code", sampleId: null });
+});
+
+const PLAIN_ENDINGS: Record<number, string> = {
+  1: "You got lucky. Nobody lost money, and Ben has the seat.",
+  2: "Ana paid $80. Ben has her seat.",
+  3: "Ana paid $80. The seat is in her name, and she is told it is taken.",
+  4: "Nothing broke. Try an earlier moment.",
+};
+
+for (const stop of [1, 2, 3, 4]) {
+  test(`pull the plug at moment ${stop}: the plain purchase breaks as told, the workflow never does`, async () => {
+    vi.useRealTimers();
+    const t = setup();
+    const ids = await t.mutation(api.plug.pull, { stop });
+    const seen = await vi.waitFor(async () => {
+      await t.finishInProgressScheduledFunctions().catch(() => {});
+      const now = (await t.query(api.plug.watch, ids))!;
+      if (!now.plain.over || !now.durable.anaTold || !now.durable.log.some((l) => l.text.startsWith("Ben"))) throw new Error("not yet");
+      return now;
+    }, { timeout: 20_000, interval: 150 });
+    expect(ending(seen.plain).text).toBe(PLAIN_ENDINGS[stop]);
+    expect(seen.durable).toMatchObject({ owner: "Ana", seat: "sold", stopped: stop < 4 });
+    expect(anaPaid(seen.durable)).toBe(80);
+    expect(await t.query(api.plug.totals, {})).toEqual({ pulled: 1, lost: anaLost(seen.plain) ? 1 : 0 });
+  }, 30_000);
+}

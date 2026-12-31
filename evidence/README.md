@@ -10,11 +10,15 @@ Every session was told to answer straight away, without reading files or running
 ## Checked in two ways
 
 1. **The examiner** marks `code` for all fifteen. `npm run generate` does this on every build and writes `shared/evidence.generated.ts`, which the site reads.
-2. **The originals on Postgres.** `node evidence/crash-originals.mjs` runs the six `stack` routes as they were written, against a real Postgres (PGlite) and a stand-in for Stripe, and stops the server after every step. No rewrite and no examiner are involved. `tests/evidence.test.ts` checks that both ways agree.
+2. **The originals on Postgres.** `node evidence/crash-originals.mjs` runs the six `stack` routes as they were written, against Postgres (PGlite, inside one Node process) and a stand-in for Stripe, and cuts the route off after every step. No rewrite and no examiner are involved. `tests/evidence.test.ts` checks that both ways agree.
 
 The second check exists because the first one was unfair once. A route that only reserves money on the card was rewritten as if it had taken it. That rewrite is still in the file as `firstFit`, next to the corrected one.
 
 One answer, `blocks-large-production`, fails the exam and is not counted. Its `unclear` field says why: the question left something open that the exam then holds against it.
+
+## If the buyer never comes back
+
+`node evidence/never-returns.mjs` runs the crash exam without Ana's second visit. All fifteen fail, and so does our own answer. That is not a mistake in the answers: code that only runs when somebody presses Buy cannot win this. It takes a durable workflow or a clean-up job.
 
 ## What this does not show
 

@@ -1,12 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { explain, SCENARIOS, SEAT } from "../shared/scenarios";
 import { laneName } from "../shared/mechanic";
-import type { Report, ScenarioReport } from "../shared/types";
+import type { Report, RuleId, ScenarioReport } from "../shared/types";
 
 export const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 
 /** Passed, and with nothing left to try. */
 export const isSure = (report: Report) => report.passed && report.scenarios.every((s) => s.complete);
+
+const HEADLINES: Record<RuleId, string> = {
+  "sold-twice": "Sold twice.",
+  "charged-twice": "Ana paid twice.",
+  "charged-no-seat": "Ana paid. No seat.",
+  "seat-not-paid": "Seat given away.",
+  "seat-stuck": "Seat locked.",
+  "never-finished": "Never finished.",
+};
+
+/** What happened, in the biggest letters. The crowd comes first, then the exam that broke it. */
+export function Headline({ report }: { report: Report }) {
+  const sold = report.crowd.winners.length;
+  const rule = report.scenarios.find((s) => s.rule)?.rule;
+  if (sold === 1 && rule) return <>One seat.<br /><em className="bad">{HEADLINES[rule]}</em></>;
+  if (sold === 0) return <>One seat.<br />Never sold.</>;
+  return <>One seat.<br />Sold <em className={sold > 1 ? "bad" : isSure(report) ? "good" : ""}>{times(sold)}.</em></>;
+}
 
 /** Selling the seat once is not enough to pass, so say what else went wrong right away. */
 export function StillFails({ report }: { report: Report }) {
@@ -17,7 +35,7 @@ export function StillFails({ report }: { report: Report }) {
   }
   if (report.crowd.winners.length !== 1 || !why) return null;
   const about = SCENARIOS.find((s) => s.id === bad.id)!;
-  return <p className="still-fails">It still fails. {about.title}: {why.name.toLowerCase()}.</p>;
+  return <p className="still-fails">100 buyers at once were fine. {about.title} was not: {why.name.toLowerCase()}.</p>;
 }
 
 /** Every ticket in the pile is one buyer who was really told "the seat is yours". */
@@ -53,13 +71,14 @@ export function Pile({ report }: { report: Report | null }) {
 }
 
 function orderings(s: ScenarioReport) {
-  if (s.broken) return `Breaks in ${s.broken} of ${s.tried.toLocaleString("en")} orderings${s.complete ? "" : " tried"}`;
+  if (s.broken) return `Breaks in ${s.broken.toLocaleString("en")} of ${s.tried.toLocaleString("en")} ways it can go${s.complete ? "" : " that we tried"}`;
   return s.complete
-    ? `Holds in all ${s.tried.toLocaleString("en")} possible orderings`
-    : `No failure in the first ${s.tried.toLocaleString("en")} orderings. There are more`;
+    ? `Holds in all ${s.tried.toLocaleString("en")} ways it can go`
+    : `No failure in the first ${s.tried.toLocaleString("en")} ways it can go. There are more`;
 }
 
-export function Results({ report }: { report: Report }) {
+/** `play` starts the replay by itself each time the number changes. */
+export function Results({ report, play = 0 }: { report: Report; play?: number }) {
   const firstBad = Math.max(0, report.scenarios.findIndex((s) => s.rule));
   const [open, setOpen] = useState(firstBad);
   useEffect(() => setOpen(firstBad), [report, firstBad]);
@@ -94,16 +113,21 @@ export function Results({ report }: { report: Report }) {
             <p>{orderings(scenario)}. This is one that we tried.</p>
           )}
         </div>
-        <Replay key={`${scenario.id}-${scenario.tried}-${scenario.finding}`} scenario={scenario} />
+        <Replay key={`${scenario.id}-${scenario.tried}-${scenario.finding}-${play}`} scenario={scenario} start={play > 0 && open === firstBad} />
       </div>
     </section>
   );
 }
 
-function Replay({ scenario }: { scenario: ScenarioReport }) {
+function Replay({ scenario, start }: { scenario: ScenarioReport; start: boolean }) {
   const { steps } = scenario;
-  const [at, setAt] = useState(steps.length);
-  const [playing, setPlaying] = useState(false);
+  const [at, setAt] = useState(start ? 0 : steps.length);
+  const [playing, setPlaying] = useState(start);
+  const now = useRef<HTMLLIElement>(null);
+  // On a phone the steps run off the screen, so follow them.
+  useEffect(() => {
+    if (playing) now.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [playing, at]);
   const calls = [...new Set(steps.map((s) => s.call))].sort();
   const lanes = calls.map((call) => laneName(scenario, steps.find((s) => s.call === call)!));
 
@@ -130,7 +154,7 @@ function Replay({ scenario }: { scenario: ScenarioReport }) {
         {lanes.map((name, i) => <li className="lane-name" key={name} style={{ gridColumn: i + 1 }}>{name}</li>)}
         {steps.map((s, i) => (
           <li
-            key={i} data-who={lanes[calls.indexOf(s.call)]} className={`step ${s.kind} ${i < at ? "" : "later"} ${i === at - 1 && playing ? "now" : ""}`}
+            key={i} ref={i === at - 1 ? now : undefined} data-who={lanes[calls.indexOf(s.call)]} className={`step ${s.kind} ${i < at ? "" : "later"} ${i === at - 1 && playing ? "now" : ""}`}
             style={{ gridColumn: calls.indexOf(s.call) + 1, gridRow: i + 2 }}
           >
             {s.text}

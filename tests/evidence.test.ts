@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { crashEverywhere, originals } from "../evidence/crash-originals.mjs";
+import { neverReturns } from "../evidence/never-returns.mjs";
+import { compile } from "../shared/compile";
+import { runExam } from "../shared/engine";
 import { EVIDENCE } from "../shared/evidence.generated";
+import { EXAMPLE_FIT } from "../shared/exampleFit";
 
 const EXPECTED: Record<string, string> = { "seat-stuck": "SEAT LOCKED, nobody paid", "charged-no-seat": "PAID, NO SEAT" };
 
@@ -21,4 +25,16 @@ test("the numbers in the README are the numbers in the evidence", () => {
   expect(EVIDENCE.filter((e) => e.unclear)).toHaveLength(1);
   expect(EVIDENCE.every((e) => e.failed.every((f) => f.exam === "crash"))).toBe(true);
   expect([count("seat-stuck"), count("charged-no-seat")]).toEqual([6, 3]);
+});
+
+test("if Ana never comes back, all fifteen and our own answer fail", async () => {
+  const results = await neverReturns();
+  expect(results).toHaveLength(16);
+  expect(results.every((r) => r.finding)).toBe(true);
+});
+
+test("the stored rewrite of the example runs, and breaks", async () => {
+  const report = await runExam(compile(EXAMPLE_FIT.code));
+  expect(report.passed).toBe(false);
+  expect(report.crowd.winners.length).toBeGreaterThan(1);
 });

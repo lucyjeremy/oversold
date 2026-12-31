@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { times } from "./Results";
 
@@ -19,7 +19,30 @@ export function LiveSeat() {
     const timer = setTimeout(() => setLate(true), 10_000);
     return () => clearTimeout(timer);
   }, [roundId]);
-  const selling = !late && !!round && round.careless.answered + round.careful.answered < round.buyers * 2;
+  // The sale takes less than a second, so a new one is shown slower than it happened.
+  const SHOW = 3000;
+  const [part, setPart] = useState(1);
+  const seen = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!roundId || seen.current === roundId) return;
+    const first = seen.current === undefined;
+    seen.current = roundId;
+    if (first) return;
+    const from = performance.now();
+    setPart(0);
+    const timer = setInterval(() => {
+      const done = Math.min(1, (performance.now() - from) / SHOW);
+      setPart(done);
+      if (done === 1) clearInterval(timer);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [roundId]);
+  const slow = (side?: Side): Side | undefined => {
+    if (!side || part === 1) return side;
+    const upTo = Math.floor(part * (round?.buyers ?? 30));
+    return { answered: Math.min(side.answered, upTo), sold: side.sold.filter((n) => n <= upTo) };
+  };
+  const selling = part < 1 || !late && !!round && round.careless.answered + round.careful.answered < round.buyers * 2;
 
   async function go() {
     setStarting(true);
@@ -42,16 +65,16 @@ export function LiveSeat() {
       <div className="live-words">
         <h2>Now on a real database</h2>
         <p>
-          The exam above is a simulation. This is not. It sends 30 buyers at a seat in the Convex database behind
-          this page, in two ways. Everyone here sees the same sale.
+          The exams above are a simulation. This is not. It sends 30 buyers at a seat in the Convex database behind
+          this page, in two ways. Everyone here sees the same sale, slower than it happened.
         </p>
         <button className="button" onClick={go} disabled={starting || selling}>
           {selling ? "Selling..." : "Open the sale"}
         </button>
         {notice && <p className="notice" role="alert">{notice}</p>}
       </div>
-      <Door title="Read, then write" note="Two transactions with a gap in between" side={round?.careless} buyers={round?.buyers ?? 30} />
-      <Door title="One mutation" note="Convex runs it again if the seat changed" side={round?.careful} buyers={round?.buyers ?? 30} />
+      <Door title="Read, then write" note="Two transactions with a gap in between" side={slow(round?.careless)} buyers={round?.buyers ?? 30} />
+      <Door title="One mutation" note="Convex runs it again if the seat changed" side={slow(round?.careful)} buyers={round?.buyers ?? 30} />
     </section>
   );
 }

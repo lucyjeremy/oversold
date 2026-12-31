@@ -29,7 +29,7 @@ export function AskMechanic({ source, sampleId, again }: { source: string; sampl
         <p>
           {again
             ? "It starts over from the original, and may find another way."
-            : "It gets three tries. Each new version takes the same exams, and the exams decide, not the AI. Anyone with the link can watch."}
+            : "A Mastra agent gets three tries. Each one takes the same exams in a fresh Daytona sandbox. The exams decide, not the AI. Anyone with the link can watch."}
           {!sampleId && " Your code is sent to an AI service for this."}
         </p>
       </div>

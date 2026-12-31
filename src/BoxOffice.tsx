@@ -1,14 +1,17 @@
 import { ConvexError } from "convex/values";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { MAX_SOURCE } from "../shared/compile";
+import { EXAMPLE } from "../shared/example";
+import { EXAMPLE_FIT } from "../shared/exampleFit";
 import { fitsTheTest } from "../shared/mechanic";
 import { SAMPLES, sampleSource, type SampleId } from "../shared/samples";
 import { PROMPT, REPO } from "./copy";
 import { LiveSeat } from "./LiveSeat";
 import { AskMechanic } from "./AskMechanic";
-import { isSure, Pile, Results, StillFails, times } from "./Results";
+import { Plug } from "./Plug";
+import { Headline, Pile, Results, StillFails } from "./Results";
 import { Fifteen } from "./Fifteen";
 import { useBrowserExam } from "./useBrowserExam";
 import { loadDraft, saveDraft, YOURS_HASH } from "./draft";
@@ -19,6 +22,9 @@ export function BoxOffice() {
   const [tab, setTab] = useState<SampleId | "yours">(location.hash === YOURS_HASH ? "yours" : START);
   const [yours, setYours] = useState(loadDraft);
   const desk = useRef<HTMLElement>(null);
+  const [tile, setTile] = useState<{ id: string; name: string } | null>(null);
+  const [play, setPlay] = useState(0);
+  const landing = useRef(false);
   const rewriteJob = useRef(0);
   const tabNow = useRef(tab);
   tabNow.current = tab;
@@ -35,7 +41,6 @@ export function BoxOffice() {
 
   const source = tab === "yours" ? yours : sampleSource(tab);
   const result = exam.state === "done" ? exam.report : null;
-  const sold = result?.crowd.winners.length;
   const stale = exam.state === "done" && exam.source !== source;
 
   function pick(id: SampleId | "yours") {
@@ -46,6 +51,17 @@ export function BoxOffice() {
     else clear();
   }
 
+  // Somebody who pressed a tile wants to see what happened, not the code.
+  useEffect(() => {
+    if (!landing.current || exam.state === "running") return;
+    landing.current = false;
+    setPlay((n) => n + 1);
+    requestAnimationFrame(() => {
+      const target = innerWidth < 900 ? ".replay" : ".results";
+      document.querySelector(target)?.scrollIntoView({ block: "start" });
+    });
+  }, [exam]);
+
   function testYours() {
     pick("yours");
     desk.current?.scrollIntoView({ block: "start" });
@@ -53,7 +69,7 @@ export function BoxOffice() {
     requestAnimationFrame(() => desk.current?.querySelector("textarea")?.focus({ preventScroll: true }));
   }
 
-  function openCode(code: string) {
+  function openCode(code: string, id: string, name: string) {
     // A rewrite that is still running belongs to code that is no longer in the box.
     rewriteJob.current++;
     setFitting(false);
@@ -61,11 +77,13 @@ export function BoxOffice() {
     setFitted(null);
     setNotice(null);
     edit(code);
+    setTile({ id, name });
+    landing.current = true;
     run(code);
-    desk.current?.scrollIntoView({ block: "start" });
   }
 
   function edit(code: string) {
+    setTile(null);
     setYours(code);
     saveDraft(code);
   }
@@ -90,7 +108,8 @@ export function BoxOffice() {
     setFitting(true);
     setNotice(null);
     try {
-      const answer = await fit({ source: yours });
+      // The example is always the same, so its rewrite was made once, with the same AI.
+      const answer = yours.trim() === EXAMPLE.trim() ? EXAMPLE_FIT : await fit({ source: yours });
       if (dropped()) return;
       if ("error" in answer) return setNotice(answer.error);
       setFitted({ before: yours, note: answer.note });
@@ -118,7 +137,8 @@ export function BoxOffice() {
   }
 
   const tooLong = tab === "yours" && yours.length > MAX_SOURCE;
-  const needsFit = tab === "yours" && !!yours.trim() && !fitsTheTest(yours);
+  const failedToRun = exam.state === "error" && tab === "yours";
+  const needsFit = tab === "yours" && !!yours.trim() && (!fitsTheTest(yours) || failedToRun);
   const canFit = needsFit && front?.mechanic === true;
   const noSandbox = tab === "yours" && front?.sandbox === false;
 
@@ -129,18 +149,24 @@ export function BoxOffice() {
         <a href={REPO}>Code on GitHub</a>
       </header>
       <main>
-        <section className="hero">
+        <Plug onNine={() => document.querySelector(".fifteen")?.scrollIntoView({ block: "start" })} onMine={testYours} />
+        <Fifteen open={openCode} />
+
+        <section className="hero" aria-label="The result">
           <div className="hero-words">
-            <h1 aria-live="polite">
-              One seat.<br />
-              {exam.state === "running" ? "Selling..." : exam.state === "idle" ? "Your turn." : sold === undefined ? "No sale." : sold === 0 ? "Never sold." : <>Sold <em className={result && isSure(result) ? "good" : sold === 1 ? "" : "bad"}>{times(sold)}.</em></>}
-            </h1>
+            <p className="kicker">
+              {tab === "yours"
+                ? tile ? `${tile.name}, written by an AI` : "Your checkout"
+                : tab === START ? "The old bug, for comparison. We wrote this one ourselves" : "One of ours, written to show a bug or its fix"}
+            </p>
+            <h2 className="huge" aria-live="polite">
+              {exam.state === "running" ? <>One seat.<br />Selling...</> : exam.state === "idle" ? <>One seat.<br />Your turn.</> : result ? <Headline report={result} /> : <>One seat.<br />No sale.</>}
+            </h2>
             {result && <StillFails report={result} />}
             <p>
-              Paste the checkout your AI wrote. Oversold sends 100 buyers at one seat, tries the orders their
-              clicks could land in, stops the server halfway, and shows you the moment it breaks.
+              We send 100 buyers at one seat. Then we try the ways their clicks can land, cut the server off between
+              any two steps, and show you the simplest way it goes wrong.
             </p>
-            {tab !== "yours" && <button className="button" onClick={testYours}>Test your own checkout</button>}
           </div>
           <Pile report={result} />
         </section>
@@ -156,7 +182,8 @@ export function BoxOffice() {
             {tab === "yours" ? (
               <>
                 <div className="editor-help">
-                  <p>{front?.mechanic ? "Paste any checkout, in any language. An AI can rewrite it to fit this test, or your own agent can." : "Ask your coding agent to fit your checkout to this test, then paste what it gives you."}</p>
+                  <p>{front?.mechanic ? "Paste a checkout as it is. An AI can rewrite TypeScript, Python and other languages to fit this test, or your own agent can." : "Ask your coding agent to fit your checkout to this test, then paste what it gives you."}</p>
+                  {!yours.trim() && <button className="button small" onClick={() => edit(EXAMPLE)}>No checkout at hand? Use this one</button>}
                   <button className="button small" onClick={copyPrompt}>{copied ? "Prompt copied" : "Copy the prompt"}</button>
                 </div>
                 {fitted && (
@@ -210,19 +237,21 @@ export function BoxOffice() {
         </section>
 
         {exam.state === "error" && (
-          <section className="notice big" role="alert"><b>It did not run.</b> {exam.error}</section>
+          <section className="notice big" role="alert">
+            <b>It did not run.</b> {exam.error}
+            {canFit && " If this is TypeScript or another language, press Rewrite it to fit the test."}
+          </section>
         )}
         {result && (
           <>
             {stale && <p className="notice">You changed the code. Send the buyers again to see the new result.</p>}
-            <Results report={result} />
+            <Results report={result} play={play} />
             {!result.passed && !stale && front?.mechanic && exam.state === "done" && (
-              <AskMechanic source={exam.source} sampleId={tab === "yours" ? undefined : tab} />
+              <AskMechanic source={exam.source} sampleId={tab === "yours" ? tile?.id : tab} />
             )}
           </>
         )}
 
-        <Fifteen open={openCode} />
         <LiveSeat />
       </main>
       <footer>

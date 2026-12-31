@@ -4,7 +4,7 @@ import { api } from "../convex/_generated/api";
 import { AskMechanic } from "./AskMechanic";
 import { saveDraft, YOURS_HASH } from "./draft";
 import { SAMPLES } from "../shared/samples";
-import { isSure, Pile, Results, StillFails, times } from "./Results";
+import { Headline, isSure, Pile, Results, StillFails, times } from "./Results";
 
 export function ReceiptPage({ slug }: { slug: string }) {
   const exam = useQuery(api.exams.get, { slug });
@@ -29,7 +29,6 @@ export function ReceiptPage({ slug }: { slug: string }) {
 
   const report = exam.report ?? null;
   const name = SAMPLES.find((s) => s.id === exam.sampleId)?.name ?? "Pasted checkout";
-  const sold = report?.crowd.winners.length ?? 0;
   const copy = () => navigator.clipboard.writeText(location.href).then(() => setCopied("yes"), () => setCopied("blocked"));
 
   return (
@@ -47,11 +46,11 @@ export function ReceiptPage({ slug }: { slug: string }) {
               <><h1 aria-live="polite">Printing...</h1><p>{exam.where === "daytona" ? "Your code is running in a sealed sandbox. This usually takes a few seconds." : "The exam is running on our server."}</p></>
             ) : (
               <>
-                <h1>One seat.<br />{sold === 0 ? "Never sold." : <>Sold <em className={isSure(report) ? "good" : sold === 1 ? "" : "bad"}>{times(sold)}.</em></>}</h1>
+                <h1><Headline report={report} /></h1>
                 <StillFails report={report} />
                 <dl className="receipt">
                   <div><dt>Checkout</dt><dd>{name}</dd></div>
-                  <div><dt>Verdict</dt><dd>{!report.passed ? "Failed" : isSure(report) ? "Passed" : "No failure found, not every ordering tried"}</dd></div>
+                  <div><dt>Verdict</dt><dd>{!report.passed ? "Failed" : isSure(report) ? "Passed" : "No failure found, but there are more ways than we tried"}</dd></div>
                   <div><dt>Buyers sent</dt><dd>{report.crowd.buyers}</dd></div>
                   <div><dt>Buyers charged</dt><dd>{report.crowd.paid}</dd></div>
                   <div><dt>Money taken for one $80 seat</dt><dd>${report.crowd.taken.toLocaleString("en")}</dd></div>

@@ -1,0 +1,5 @@
+/** What the AI made of EXAMPLE, word for word. Kept, so that trying the example costs no quota. */
+export const EXAMPLE_FIT = {
+  "code": "async function buy({ db, pay, buyer, seat, price, requestId }) {\n  // 1. Read the seat row\n  const seatKey = `seats/${seat}`;\n  const seatRow = await db.get(seatKey);\n\n  // 2. Verify the seat is free\n  if (!seatRow || seatRow.status !== \"free\") {\n    return { ok: false, reason: \"sold out\" };\n  }\n\n  // 3. Charge the buyer (no idempotency key is sent)\n  try {\n    await pay.charge({ amount: price });\n  } catch (err) {\n    // Propagate card‑decline as a failure result\n    if (err && err.code === \"card_declined\") {\n      return { ok: false, reason: \"card_declined\" };\n    }\n    // Re‑throw unexpected errors\n    throw err;\n  }\n\n  // 4. Mark the seat as sold and record the buyer\n  await db.set(seatKey, { status: \"sold\", buyer: buyer.id });\n\n  // 5. Success response\n  return { ok: true };\n}",
+  "note": "I translated the original Python checkout into a single JavaScript function, preserving its step order and leaving out the FastAPI HTTPException and Stripe‑specific call details."
+};

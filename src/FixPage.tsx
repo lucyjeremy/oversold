@@ -1,8 +1,7 @@
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
-import { SCENARIOS } from "../shared/scenarios";
-import type { Report } from "../shared/types";
+import type { Report, RuleId } from "../shared/types";
 import { AskMechanic } from "./AskMechanic";
 import { saveDraft, YOURS_HASH } from "./draft";
 import { isSure, Results } from "./Results";
@@ -13,7 +12,27 @@ function ago(time: number) {
   return `The AI worked on it ${minutes < 90 ? `${minutes} minutes` : `${minutes < 2880 ? `${Math.round(minutes / 60)} hours` : `${Math.round(minutes / 1440)} days`}`} ago`;
 }
 
-const failures = (report: Report) => report.scenarios.filter((s) => s.rule).length;
+const SHORT: Record<RuleId, string> = {
+  "sold-twice": "Seat sold twice",
+  "charged-twice": "Ana paid twice",
+  "charged-no-seat": "Ana paid, no seat",
+  "seat-not-paid": "Seat given away",
+  "seat-stuck": "Seat locked for good",
+  "never-finished": "Never finished",
+};
+
+/** The first thing that went wrong, in words that need no exam. */
+function outcome(report: Report) {
+  const bad = report.scenarios.find((s) => s.rule);
+  if (bad) return SHORT[bad.rule!];
+  if (!report.passed) return "Fails the crowd";
+  return isSure(report) ? "Holds" : "No failure yet";
+}
+
+function where(report: Report) {
+  const bad = report.scenarios.filter((s) => s.rule);
+  return bad.length ? `Broke ${bad.length} of ${report.scenarios.length} exams` : `Took all ${report.scenarios.length} exams`;
+}
 
 export function FixPage({ slug }: { slug: string }) {
   const repair = useQuery(api.repairs.get, { slug });
@@ -60,22 +79,23 @@ export function FixPage({ slug }: { slug: string }) {
               : fixed ? tries === 0 ? "Nothing to fix." : sure ? <>Fixed on <em className="good">try {tries}.</em></> : <>Unbroken on try {tries}.</>
               : <>Still broken <em className="bad">after {tries}.</em></>}
           </h1>
+          <p>Oversold crash-tests checkouts. This one {tries === 0 && fixed ? "passed, so there was nothing to do" : "failed, so an AI gets three tries to fix it"}.</p>
           {status === "failed" && <p role="alert">{repair.error}</p>}
           {fixed && tries > 1 && <p>{tries === 2 ? "Its first answer failed as well." : "Its first two answers failed as well."} Each time it got the replay of what broke and tried again.</p>}
-          {fixed && tries === 1 && <p>The AI got the replay of what went wrong, and its first answer {sure ? "held up in every exam" : "has not broken so far"}.</p>}
-          {fixed && !sure && tries > 0 && <p>At least one exam has more orderings than we try, so this is not a proof.</p>}
+          {fixed && tries === 1 && <p>The AI got the replay of what went wrong, and its first answer {sure ? "took every exam" : "has not broken so far"}.</p>}
+          {fixed && !sure && tries > 0 && <p>At least one exam can go more ways than we try, so this is not a proof.</p>}
           {!working && !fixed && status === "done" && !ran && <p>None of its answers could be run. Pick a version to see why.</p>}
-          {!working && !fixed && status === "done" && ran && <p>The AI saw the exact ordering each time and still left a gap. Pick a version to see which one.</p>}
+          {!working && !fixed && status === "done" && ran && <p>The AI saw exactly what went wrong each time and still left a gap. Pick a version to see which one.</p>}
 
           <ol className="tries">
             {attempts.map((a, i) => {
-              const bad = a.report ? failures(a.report) : SCENARIOS.length;
               return (
                 <li key={i}>
                   <button className={`try ${!a.report?.passed ? "bad" : isSure(a.report) ? "good" : ""}`} aria-pressed={i === at} onClick={() => setPicked(i)}>
                     <span>{i === 0 ? "The original" : `AI, try ${i}`}</span>
-                    <strong>{a.report ? (a.report.passed ? (isSure(a.report) ? "Holds" : "No failure yet") : bad ? `Fails ${bad} of ${a.report.scenarios.length}` : "Fails the crowd") : "Did not run"}</strong>
-                    <span>{a.error ?? a.note ?? (i === 0 ? "As it was pasted." : "")}</span>
+                    <strong>{a.report ? outcome(a.report) : "Did not run"}</strong>
+                    <span>{a.error ?? (a.report ? where(a.report) : "")}</span>
+                    {i > 0 && <small>Written by a Mastra agent. Marked in a Daytona sandbox.</small>}
                     {a.report && (
                       <span className="dots" aria-hidden="true">{a.report.scenarios.map((s) => <i key={s.id} className={s.rule ? "bad" : s.complete ? "" : "open"} />)}</span>
                     )}
@@ -101,6 +121,13 @@ export function FixPage({ slug }: { slug: string }) {
           )}
         </section>
 
+        {shown?.note && (
+          <details className="said">
+            <summary>What the AI says it changed on try {at}</summary>
+            <p>{shown.note}</p>
+          </details>
+        )}
+        {shown?.report && <Results report={shown.report} />}
         {shown && (
           <section className="desk" aria-label="This version of the code">
             <div className="editor">
@@ -112,7 +139,6 @@ export function FixPage({ slug }: { slug: string }) {
             </div>
           </section>
         )}
-        {shown?.report && <Results report={shown.report} />}
         {!working && !(fixed && tries === 0) && front?.mechanic && (
           <AskMechanic source={repair.source} sampleId={repair.sampleId ?? undefined} again />
         )}

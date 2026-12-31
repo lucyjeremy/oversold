@@ -13,11 +13,13 @@ const limits = new RateLimiter(components.rateLimiter, {
   // Counted in AI requests. A repair takes three.
   ai: { kind: "token bucket", rate: 90, period: 24 * HOUR, capacity: 60 },
   aiEach: { kind: "token bucket", rate: 12, period: HOUR, capacity: 9 },
+  plug: { kind: "token bucket", rate: 400, period: HOUR, capacity: 25 },
+  plugEach: { kind: "token bucket", rate: 90, period: HOUR, capacity: 10 },
   liveRound: { kind: "token bucket", rate: 120, period: HOUR, capacity: 10 },
   liveRoundEach: { kind: "token bucket", rate: 40, period: HOUR, capacity: 5 },
 });
 
-export async function take(ctx: MutationCtx, name: "sampleExam" | "sandboxExam" | "liveRound" | "ai", count = 1) {
+export async function take(ctx: MutationCtx, name: "sampleExam" | "sandboxExam" | "liveRound" | "plug" | "ai", count = 1) {
   const { ip } = await ctx.meta.getRequestMetadata();
   const mine = ip ? await limits.limit(ctx, `${name}Each`, { key: bucket(ip), count }) : null;
   const all = mine && !mine.ok ? mine : await limits.limit(ctx, name, { count });

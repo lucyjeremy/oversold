@@ -8,6 +8,7 @@
     "@ai-sdk/openai-compatible": "^3.0.112",
     "@convex-dev/rate-limiter": "^0.5.0",
     "@convex-dev/static-hosting": "^0.2.2",
+    "@convex-dev/workflow": "^0.5.1",
     "@daytona/sdk": "^2.24.0",
     "@fontsource/big-shoulders-display": "^6.0.2",
     "@fontsource/martian-mono": "^6.0.3",

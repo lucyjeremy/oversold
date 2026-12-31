@@ -60,6 +60,25 @@ export const attempt = v.object({
   error: v.optional(v.string()),
 });
 
+/** Pull the plug: one step, and what one side of the purchase looks like after it. */
+export const plugStep = v.union(
+  v.literal("press"), v.literal("hold"), v.literal("charge"), v.literal("save"), v.literal("tell"),
+  v.literal("stop"), v.literal("resume"), v.literal("ben"), v.literal("back"),
+);
+const person = v.union(v.literal("Ana"), v.literal("Ben"));
+export const lane = v.object({
+  seat: v.union(v.literal("free"), v.literal("held"), v.literal("sold")),
+  owner: v.union(person, v.null()),
+  payments: v.array(v.object({ who: person, key: v.string() })),
+  anaTold: v.union(v.boolean(), v.null()),
+  stopped: v.boolean(),
+  over: v.boolean(),
+  log: v.array(v.object({
+    text: v.string(),
+    tone: v.union(v.literal("plain"), v.literal("paid"), v.literal("stop"), v.literal("good"), v.literal("bad")),
+  })),
+});
+
 // The stored shape and the examiner's shape must stay the same type, in both directions.
 type Stored = Infer<typeof report>;
 export const toStored = (r: Report): Stored => r;

@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { attempt, repairStage, repairStatus, report, whereRun } from "./lib/validators";
+import { attempt, lane, repairStage, repairStatus, report, whereRun } from "./lib/validators";
 
 export default defineSchema({
   /** One official exam. The slug is the only way to open it, and it is unguessable. */
@@ -39,6 +39,14 @@ export default defineSchema({
     failed: v.number(),
     extraSeats: v.number(),
   }),
+
+  /** Pull the plug: one side of one purchase. Two rows per visitor, so the sides never wait for each other. */
+  plugs: defineTable({
+    side: v.union(v.literal("plain"), v.literal("durable")),
+    stop: v.number(),
+    lane,
+  }),
+  plugTotals: defineTable({ pulled: v.number(), lost: v.number() }),
 
   /** The live seat: the same crowd sent at our own database, twice. */
   rounds: defineTable({
