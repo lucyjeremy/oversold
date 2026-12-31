@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { report, whereRun } from "./lib/validators";
+import { attempt, repairStage, repairStatus, report, whereRun } from "./lib/validators";
 
 export default defineSchema({
   /** One official exam. The slug is the only way to open it, and it is unguessable. */
@@ -15,6 +15,22 @@ export default defineSchema({
     finishedAt: v.optional(v.number()),
   })
     .index("by_slug", ["slug"])
+    .index("by_status_and_finishedAt", ["status", "finishedAt"]),
+
+  /** One checkout on the mechanic's bench, with every version it tried. */
+  repairs: defineTable({
+    slug: v.string(),
+    sampleId: v.union(v.string(), v.null()),
+    source: v.string(),
+    engine: v.number(),
+    status: repairStatus,
+    stage: repairStage,
+    attempts: v.array(attempt),
+    error: v.optional(v.string()),
+    finishedAt: v.optional(v.number()),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_sampleId", ["sampleId"])
     .index("by_status_and_finishedAt", ["status", "finishedAt"]),
 
   /** One row, updated in the same transaction that finishes an exam. */

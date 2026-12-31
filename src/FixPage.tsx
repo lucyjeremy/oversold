@@ -1,0 +1,122 @@
+import { useQuery } from "convex/react";
+import { useEffect, useState } from "react";
+import { api } from "../convex/_generated/api";
+import { SCENARIOS } from "../shared/scenarios";
+import type { Report } from "../shared/types";
+import { AskMechanic } from "./AskMechanic";
+import { saveDraft, YOURS_HASH } from "./draft";
+import { isSure, Results } from "./Results";
+
+function ago(time: number) {
+  const minutes = Math.round((Date.now() - time) / 60_000);
+  if (minutes < 2) return "The AI worked on it just now";
+  return `The AI worked on it ${minutes < 90 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`} ago`;
+}
+
+const failures = (report: Report) => report.scenarios.filter((s) => s.rule).length;
+
+export function FixPage({ slug }: { slug: string }) {
+  const repair = useQuery(api.repairs.get, { slug });
+  const front = useQuery(api.exams.frontDoor);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
+  const count = repair?.attempts.length ?? 0;
+  // Follow the newest version while the mechanic works.
+  useEffect(() => setPicked(null), [count]);
+
+  if (repair === undefined) return <main className="lost"><h1>Opening the workshop...</h1></main>;
+  if (repair === null) {
+    return (
+      <main className="lost">
+        <h1>Nothing on this bench</h1>
+        <p>The link may be wrong, or the repair is older than 30 days.</p>
+        <a className="button" href="/">Test a checkout</a>
+      </main>
+    );
+  }
+
+  const { attempts, status, stage, maxTries } = repair;
+  const working = status === "waiting" || status === "running";
+  const last = attempts.at(-1);
+  const fixed = !working && !!last?.report?.passed;
+  const sure = fixed && isSure(last!.report!);
+  const tries = attempts.length - 1;
+  const ran = attempts.slice(1).some((a) => a.report);
+  const at = Math.min(picked ?? attempts.length - 1, attempts.length - 1);
+  const shown = attempts[at];
+
+  return (
+    <>
+      <header className="top">
+        <a className="mark" href="/">Oversold</a>
+        <a href="/">Test another checkout</a>
+      </header>
+      <main>
+        <section className="bench">
+          <h1 aria-live="polite">
+            {working
+              ? attempts.length === 0 ? "Checking the original." : stage === "writing" ? "The AI is writing." : "The exam is running."
+              : status === "failed" ? "The work stopped."
+              : fixed ? tries === 0 ? "Nothing to fix." : sure ? <>Fixed on <em className="good">try {tries}.</em></> : <>No failure yet on try {tries}.</>
+              : <>Still broken <em className="bad">after {tries}.</em></>}
+          </h1>
+          {status === "failed" && <p role="alert">{repair.error}</p>}
+          {fixed && tries > 1 && <p>{tries === 2 ? "Its first answer failed as well." : `Its first ${tries - 1} answers failed as well.`} Each time it got the replay of what broke and tried again.</p>}
+          {fixed && tries === 1 && <p>The AI got the replay of what went wrong, and its first answer {sure ? "held up in every exam" : "has not broken so far"}.</p>}
+          {fixed && !sure && tries > 0 && <p>One exam has more orderings than we try, so this is not a proof.</p>}
+          {!working && !fixed && status === "done" && !ran && <p>None of its answers could be run. Pick a version to see why.</p>}
+          {!working && !fixed && status === "done" && ran && <p>The AI saw the exact ordering each time and still left a gap. Pick a version to see which one.</p>}
+
+          <ol className="tries">
+            {attempts.map((a, i) => {
+              const bad = a.report ? failures(a.report) : SCENARIOS.length;
+              return (
+                <li key={i}>
+                  <button className={`try ${a.report?.passed ? "good" : "bad"}`} aria-pressed={i === at} onClick={() => setPicked(i)}>
+                    <span>{i === 0 ? "The original" : `AI, try ${i}`}</span>
+                    <strong>{a.report ? (a.report.passed ? (isSure(a.report) ? "Holds" : "No failure yet") : bad ? `Fails ${bad} of ${a.report.scenarios.length}` : "Fails the crowd") : "Did not run"}</strong>
+                    <span>{a.error ?? a.note ?? (i === 0 ? "As it was pasted." : "")}</span>
+                    {a.report && (
+                      <span className="dots" aria-hidden="true">{a.report.scenarios.map((s) => <i key={s.id} className={s.rule ? "bad" : ""} />)}</span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+            {working && (
+              <li>
+                <div className="try busy">
+                  <span>{attempts.length === 0 ? "The original" : `AI, try ${attempts.length} of ${maxTries}`}</span>
+                  <strong>{attempts.length === 0 || stage === "testing" ? "In the exam" : "Writing"}</strong>
+                  <span>{attempts.length === 0 || stage === "testing" ? "Running in a sealed Daytona sandbox." : "It has the code and the replay of what broke."}</span>
+                </div>
+              </li>
+            )}
+          </ol>
+          {!working && repair.sampleId && <p className="age">This is one of our samples. {ago(repair.createdAt)}, and everybody sees the same repair for a day.</p>}
+          {!working && (
+            <button className="button" onClick={() => navigator.clipboard.writeText(location.href).then(() => setCopied(true), () => {})}>
+              {copied ? "Link copied" : "Copy the link"}
+            </button>
+          )}
+        </section>
+
+        {shown && (
+          <section className="desk" aria-label="This version of the code">
+            <div className="editor">
+              <div className="editor-help">
+                <p>{at === 0 ? "The original" : `What the AI wrote on try ${at}`}</p>
+                <button className="button small" onClick={() => { saveDraft(shown.code); location.assign(`/${YOURS_HASH}`); }}>Edit and test it</button>
+              </div>
+              <pre tabIndex={0}><code>{shown.code}</code></pre>
+            </div>
+          </section>
+        )}
+        {shown?.report && <Results report={shown.report} />}
+        {!working && tries !== 0 && front?.mechanic && (
+          <AskMechanic source={repair.source} sampleId={repair.sampleId ?? undefined} again />
+        )}
+      </main>
+    </>
+  );
+}

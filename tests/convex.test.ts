@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { runExam } from "../shared/engine";
-import { sampleHandler } from "../shared/samples";
+import { sampleHandler, sampleSource } from "../shared/samples";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 
@@ -129,4 +129,52 @@ test("old receipts are removed, new ones stay", async () => {
   await t.mutation(internal.exams.removeOld, {});
   expect(await t.query(api.exams.get, { slug: "old" })).toBeNull();
   expect(await t.query(api.exams.get, { slug: "new" })).not.toBeNull();
+});
+
+function withMechanic() {
+  vi.stubEnv("AI_API_KEY", "test");
+  vi.stubEnv("AI_MODEL", "test");
+  vi.stubEnv("DAYTONA_API_KEY", "test");
+}
+
+test("without an AI key the mechanic is not offered", async () => {
+  const t = setup();
+  expect((await t.query(api.exams.frontDoor, {})).mechanic).toBe(false);
+  await expect(t.mutation(api.repairs.start, { source: "x" })).rejects.toThrow("not in today");
+});
+
+test("a sample's repair is shared, pasted code and a fresh start are not", async () => {
+  withMechanic();
+  const t = setup();
+  const sample = { source: "ignored", sampleId: "check-then-sell" };
+  const first = await t.mutation(api.repairs.start, sample);
+  expect(await t.mutation(api.repairs.start, sample)).toBe(first);
+  expect(await t.mutation(api.repairs.start, { ...sample, again: true })).not.toBe(first);
+  const mine = await t.mutation(api.repairs.start, { source: sampleSource("check-then-sell") });
+  expect(mine).not.toBe(first);
+  const row = await t.run((ctx) => ctx.db.query("repairs").withIndex("by_slug", (q) => q.eq("slug", first)).unique());
+  // A repair that ended badly must not be what everybody sees next.
+  await t.run((ctx) => ctx.db.patch("repairs", row!._id, { status: "done" }));
+  expect(row).toMatchObject({ source: sampleSource("check-then-sell"), sampleId: "check-then-sell" });
+});
+
+test("a repair keeps every version, and a stopped one can't be changed", async () => {
+  withMechanic();
+  const t = setup();
+  const slug = await t.mutation(api.repairs.start, { source: "x" });
+  const repairId = await t.run(async (ctx) => (await ctx.db.query("repairs").first())!._id);
+  expect(await t.mutation(internal.repairs.begin, { repairId })).toEqual({ source: "x" });
+  expect(await t.mutation(internal.repairs.begin, { repairId })).toBeNull();
+
+  const report = await runExam(sampleHandler("nearly-right"));
+  await t.mutation(internal.repairs.addAttempt, { repairId, attempt: { code: "x", note: null, report } });
+  await expect(
+    t.mutation(internal.repairs.addAttempt, { repairId, attempt: { code: "y", note: null, report: { ...report, passed: true } } }),
+  ).rejects.toThrow("contradicts");
+  await t.mutation(internal.repairs.fail, { repairId, error: "Stopped." });
+  await t.mutation(internal.repairs.addAttempt, { repairId, attempt: { code: "z", note: null, error: "late" } });
+  await t.mutation(internal.repairs.finish, { repairId });
+  const seen = await t.query(api.repairs.get, { slug });
+  expect(seen).toMatchObject({ status: "failed", error: "Stopped." });
+  expect(seen!.attempts.map((a) => a.code)).toEqual(["x"]);
 });

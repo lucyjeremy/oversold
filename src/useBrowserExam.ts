@@ -8,7 +8,7 @@ export type BrowserExam =
   | { state: "done"; report: Report; source: string }
   | { state: "error"; error: string };
 
-const TIME_LIMIT = 20_000;
+const TIME_LIMIT = 30_000;
 
 /** Runs the visitor's own code in a worker on their own machine, with a hard stop. */
 export function useBrowserExam(first: string | null) {
@@ -24,7 +24,7 @@ export function useBrowserExam(first: string | null) {
       setExam(result);
     };
     const timer = setTimeout(
-      () => end({ state: "error", error: "This ran for 20 seconds without an answer. Look for a loop with no await in it." }),
+      () => end({ state: "error", error: "This ran for 30 seconds without an answer. Look for a loop with no await in it." }),
       TIME_LIMIT,
     );
     stop.current = () => {

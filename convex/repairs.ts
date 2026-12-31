@@ -1,0 +1,153 @@
+import { ConvexError, v } from "convex/values";
+import { MAX_SOURCE } from "../shared/compile";
+import { ENGINE_VERSION } from "../shared/engine";
+import { isSample, sampleSource } from "../shared/samples";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { env, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { addsUp, newSlug } from "./exams";
+import { take } from "./lib/limits";
+import { attempt, repairStage, repairStatus } from "./lib/validators";
+
+export const MAX_TRIES = 3;
+const DAY = 24 * 60 * 60 * 1000;
+
+export const mechanicIsOn = () => Boolean(env.AI_API_KEY && env.AI_MODEL && env.DAYTONA_API_KEY);
+
+/** A repair of one of our samples that worked is shared for a day, because the free AI has a daily limit. */
+export const start = mutation({
+  args: { source: v.string(), sampleId: v.optional(v.string()), again: v.optional(v.boolean()) },
+  returns: v.string(),
+  handler: async (ctx, { source, sampleId, again }) => {
+    if (!mechanicIsOn()) throw new ConvexError("The mechanic is not in today.");
+    const sample = sampleId !== undefined && isSample(sampleId) ? sampleId : null;
+    const code = sample ? sampleSource(sample) : source;
+    if (!code.trim()) throw new ConvexError("Paste a checkout first.");
+    if (code.length > MAX_SOURCE) throw new ConvexError(`Keep it under ${MAX_SOURCE} characters.`);
+
+    if (sample && !again) {
+      const latest = await ctx.db
+        .query("repairs")
+        .withIndex("by_sampleId", (q) => q.eq("sampleId", sample).gt("_creationTime", Date.now() - DAY))
+        .order("desc")
+        .take(10);
+      const usable = latest.filter((r) => r.engine === ENGINE_VERSION && r.source === code);
+      const fixed = usable.find((r) => r.status === "done" && r.attempts.at(-1)?.report?.passed);
+      const busy = usable.find((r) => r.status === "waiting" || r.status === "running");
+      if (fixed ?? busy) return (fixed ?? busy)!.slug;
+    }
+    await take(ctx, "ai", MAX_TRIES);
+    const slug = newSlug();
+    const repairId = await ctx.db.insert("repairs", {
+      slug, sampleId: sample, source: code, engine: ENGINE_VERSION, status: "waiting", stage: "testing", attempts: [],
+    });
+    await ctx.scheduler.runAfter(0, internal.mechanic.repair, { repairId });
+    return slug;
+  },
+});
+
+export const takeForFit = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    if (!mechanicIsOn()) throw new ConvexError("The AI is not connected on this deployment.");
+    await take(ctx, "ai", 1);
+    return null;
+  },
+});
+
+export const begin = internalMutation({
+  args: { repairId: v.id("repairs") },
+  returns: v.union(v.object({ source: v.string() }), v.null()),
+  handler: async (ctx, { repairId }) => {
+    const repair = await ctx.db.get("repairs", repairId);
+    if (repair?.status !== "waiting") return null;
+    await ctx.db.patch("repairs", repairId, { status: "running" });
+    await ctx.scheduler.runAfter(8 * 60 * 1000, internal.repairs.fail, { repairId, error: "The repair took too long and was stopped." });
+    return { source: repair.source };
+  },
+});
+
+export const setStage = internalMutation({
+  args: { repairId: v.id("repairs"), stage: repairStage },
+  returns: v.null(),
+  handler: async (ctx, { repairId, stage }) => {
+    if ((await ctx.db.get("repairs", repairId))?.status === "running") await ctx.db.patch("repairs", repairId, { stage });
+    return null;
+  },
+});
+
+export const addAttempt = internalMutation({
+  args: { repairId: v.id("repairs"), attempt },
+  returns: v.null(),
+  handler: async (ctx, { repairId, attempt }) => {
+    const repair = await ctx.db.get("repairs", repairId);
+    if (repair?.status !== "running") return null;
+    if (attempt.report && !addsUp(attempt.report)) throw new Error("The report contradicts itself.");
+    const kept = { ...attempt, code: attempt.code.slice(0, MAX_SOURCE * 2) };
+    await ctx.db.patch("repairs", repairId, { attempts: [...repair.attempts, kept], stage: "writing" });
+    return null;
+  },
+});
+
+export const finish = internalMutation({
+  args: { repairId: v.id("repairs") },
+  returns: v.null(),
+  handler: async (ctx, { repairId }) => {
+    if ((await ctx.db.get("repairs", repairId))?.status === "running") {
+      await ctx.db.patch("repairs", repairId, { status: "done", finishedAt: Date.now() });
+    }
+    return null;
+  },
+});
+
+export const fail = internalMutation({
+  args: { repairId: v.id("repairs"), error: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { repairId, error }) => {
+    await stop(ctx, repairId, error);
+    return null;
+  },
+});
+
+async function stop(ctx: MutationCtx, repairId: Id<"repairs">, error: string) {
+  const repair = await ctx.db.get("repairs", repairId);
+  if (repair?.status !== "running" && repair?.status !== "waiting") return;
+  await ctx.db.patch("repairs", repairId, { status: "failed", error, finishedAt: Date.now() });
+}
+
+export const get = query({
+  args: { slug: v.string() },
+  returns: v.union(
+    v.object({
+      slug: v.string(), source: v.string(), sampleId: v.union(v.string(), v.null()), status: repairStatus, stage: repairStage,
+      error: v.optional(v.string()), attempts: v.array(attempt), maxTries: v.number(), createdAt: v.number(),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, { slug }) => {
+    const repair = await ctx.db.query("repairs").withIndex("by_slug", (q) => q.eq("slug", slug)).unique();
+    if (!repair) return null;
+    const { source, sampleId, status, stage, error, attempts } = repair;
+    return { slug, source, sampleId, status, stage, error, attempts, maxTries: MAX_TRIES, createdAt: repair._creationTime };
+  },
+});
+
+export const tidy = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const waiting = await ctx.db.query("repairs").withIndex("by_status_and_finishedAt", (q) => q.eq("status", "waiting")).take(50);
+    for (const repair of waiting) {
+      if (repair._creationTime < Date.now() - 10 * 60 * 1000) await stop(ctx, repair._id, "The repair never started. Try again.");
+    }
+    for (const status of ["done", "failed"] as const) {
+      const old = await ctx.db
+        .query("repairs")
+        .withIndex("by_status_and_finishedAt", (q) => q.eq("status", status).lt("finishedAt", Date.now() - 30 * DAY))
+        .take(20);
+      for (const repair of old) await ctx.db.delete("repairs", repair._id);
+    }
+    return null;
+  },
+});

@@ -13,6 +13,10 @@ export type Scenario = {
   calls: Call[];
   /** Arrives an hour after the others finish, unless this buyer already has the seat. */
   retry?: Call;
+  /** The server that handles the first call may stop once, between any two steps or before it answers. */
+  crash?: boolean;
+  /** Crash only: these come an hour after everybody else, or an hour before the first caller is back. */
+  others?: Call[];
 };
 
 export const SCENARIOS: Scenario[] = [
@@ -55,6 +59,18 @@ export const SCENARIOS: Scenario[] = [
       { buyer: "Ben", requestId: "ben-1" },
     ],
     retry: { buyer: "Chloe", requestId: "chloe-1" },
+  },
+  {
+    id: "crash",
+    title: "The crash",
+    question: "The server stops while Ana is paying, so she tries again later. Does she pay once and get what she paid for?",
+    calls: [
+      { buyer: "Ana", requestId: "ana-1" },
+      { buyer: "Ben", requestId: "ben-1" },
+    ],
+    retry: { buyer: "Ana", requestId: "ana-1" },
+    others: [{ buyer: "Chloe", requestId: "chloe-1" }],
+    crash: true,
   },
 ];
 
@@ -114,6 +130,38 @@ export function explain(report: Report, exam: ScenarioReport): { name: string; f
       name: rule.name,
       fix: "The seat went back on sale after somebody bought it. Before you set it to free, check that this buyer still holds it, and do both in one db.transaction.",
     };
+  }
+
+  if (exam.id === "crash" && exam.steps.some((s) => s.kind === "crash")) {
+    const first = scenario!.calls.length;
+    const mine = exam.steps.filter((s) => s.call === 0).map((s) => s.text);
+    const back = exam.steps.filter((s) => s.call >= first && s.who === "Ana").map((s) => s.text);
+    const seatIsHers = back.some((t) => /seats\/A1[^,]*: [^,]+, Ana|row is [^,]+, Ana/.test(t));
+    const lostHold = exam.steps.some((s) => s.call >= first && s.who !== "Ana" && s.text.startsWith("Told: the seat"));
+    const charged = mine.findIndex((t) => t.startsWith("Card charged"));
+    const savedFirst = mine.slice(0, charged).some((t) => /^Writes|then writes/.test(t));
+
+    if (exam.rule === "never-finished") {
+      return { name: rule.name, fix: "The server stopped while it held a lock, and nobody gives the lock back. Give it a time limit, so that others can take it over." };
+    }
+    if (exam.rule === "seat-stuck") {
+      return { name: rule.name, fix: "The server stopped while the seat was on hold, and the hold never ends. Let the same requestId carry on with its own hold. A time limit works too, if you refund a payment whose hold was lost." };
+    }
+    if (exam.rule === "charged-twice") {
+      return { name: rule.name, fix: "After the server stopped, Ana's second try charged her again. Send requestId as the idempotencyKey, so the payment provider sees it is the same payment." };
+    }
+    if (exam.rule === "charged-no-seat" && seatIsHers) {
+      return { name: "Paid, but turned away", fix: "Ana's money was taken and the seat is in her name, but her second try is turned away. When the seat already belongs to this buyer, finish the sale and answer ok: true." };
+    }
+    if (exam.rule === "charged-no-seat" && lostHold && savedFirst) {
+      return { name: rule.name, fix: "Ana's hold ran out after she had paid, and the seat went to somebody else. When she comes back, look up her payment by requestId and refund it." };
+    }
+    if (exam.rule === "charged-no-seat" && !savedFirst) {
+      return { name: rule.name, fix: "The card was charged before anything was saved, so the server forgot about the payment when it stopped. Save a hold first, charge after that, and let the next try finish the sale." };
+    }
+    if (exam.rule === "charged-no-seat") {
+      return { name: rule.name, fix: "The payment went through, but the next try did not finish the sale. When the same requestId comes back, look up what was already done, and finish it or refund it." };
+    }
   }
   return rule;
 }

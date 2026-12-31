@@ -17,7 +17,7 @@ export function compile(source: string): Handler {
     `"use strict";\n${body}\n;return typeof buy === "function" ? buy : null;`,
   );
   const probe = make(undefined, Date, Math, undefined, undefined);
-  if (typeof probe !== "function") throw new Error("No function named buy was found.");
+  if (typeof probe !== "function") throw new Error("No function named buy was found. Your code has to be rewritten to fit the test first.");
   return (ctx) => {
     const { __globals, ...given } = ctx as { __globals: { setTimeout: unknown; now: () => number; random: () => number } };
     class FixedDate extends Date {

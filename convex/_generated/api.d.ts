@@ -11,9 +11,13 @@
 import type * as crons from "../crons.js";
 import type * as exams from "../exams.js";
 import type * as http from "../http.js";
+import type * as lib_examRoom from "../lib/examRoom.js";
 import type * as lib_limits from "../lib/limits.js";
+import type * as lib_reportError from "../lib/reportError.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as live from "../live.js";
+import type * as mechanic from "../mechanic.js";
+import type * as repairs from "../repairs.js";
 import type * as sandbox from "../sandbox.js";
 
 import type {
@@ -26,9 +30,13 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   exams: typeof exams;
   http: typeof http;
+  "lib/examRoom": typeof lib_examRoom;
   "lib/limits": typeof lib_limits;
+  "lib/reportError": typeof lib_reportError;
   "lib/validators": typeof lib_validators;
   live: typeof live;
+  mechanic: typeof mechanic;
+  repairs: typeof repairs;
   sandbox: typeof sandbox;
 }>;
 

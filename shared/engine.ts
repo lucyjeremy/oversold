@@ -8,22 +8,30 @@
 import { PRICE, SCENARIOS, SEAT, SEAT_KEY, type Call, type Scenario } from "./scenarios";
 import type { CrowdReport, Handler, Report, RuleId, ScenarioReport, Step } from "./types";
 
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 4;
 export const CROWD_SIZE = 100;
 const MAX_ORDERINGS = 10_000;
 const MAX_ENDLESS = 60;
-const MAX_STEPS = 120;
+/** Steps where more than one call could move. Waiting alone is cheap, so it has its own, higher limit. */
+const MAX_CHOICES = 120;
+const MAX_STEPS = 3000;
 const CROWD_MAX_STEPS = 6000;
 const TICKS_AFTER_STEP = 12;
 const MAX_TICKS = 3000;
+/** Picks that stop the first call's server: between two steps, or just before a transaction is saved. */
+const STOP = -1;
+const STOP_IN_TRANSACTION = -2;
 
 type Pending = {
   call: number;
   kind: Step["kind"];
-  run: () => Promise<{ value?: unknown; error?: unknown; text: string }> | { value?: unknown; error?: unknown; text: string };
+  run: () => Promise<Result> | Result;
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
 };
+
+/** No `text` means that there is nothing to show in the replay. */
+type Result = { value?: unknown; error?: unknown; text?: string };
 
 type Outcome = { done: boolean; ok: boolean; error?: string };
 type Charge = { id: string; buyer: string; amount: number; refunded: boolean };
@@ -63,6 +71,10 @@ class World {
   calls: Call[] = [];
   /** Set when the checkout uses the test wrongly. That is not a race, so it ends the exam. */
   private fault: string | null = null;
+  /** While true, a transaction runs but is never saved. Payments made inside it still count. */
+  private stopping = false;
+  private paidInside = false;
+  stopped = false;
   private clock = 1_800_000_000_000;
   private seed = 7;
   private handler: Handler;
@@ -77,11 +89,16 @@ class World {
     if (this.record) this.steps.push({ call, who: this.calls[call].buyer, kind, text: text.slice(0, 160) });
   }
 
-  start(input: Call) {
+  start(input: Call, canStop = false) {
     const call = this.calls.push(input) - 1;
     const outcome: Outcome = { done: false, ok: false };
     this.outcomes.push(outcome);
     const finish = (ok: boolean, error?: string) => {
+      // If the server can stop, sending the answer is a step of its own. The answer can get lost.
+      if (canStop) this.pending.push({ call, kind: "answer", run: () => (tell(ok, error), {}), resolve: () => {}, reject: () => {} });
+      else tell(ok, error);
+    };
+    const tell = (ok: boolean, error?: string) => {
       outcome.done = true;
       outcome.ok = ok;
       outcome.error = error;
@@ -112,7 +129,10 @@ class World {
         if (inTransaction && (kind === "read" || kind === "write" || kind === "transaction")) {
           this.fault = "Inside db.transaction, use tx.get and tx.set. Calls on db are not part of the transaction.";
           reject(new Error(this.fault));
-        } else if (inTransaction) void this.execute(item);
+        } else if (inTransaction) {
+          if (kind !== "wait") this.paidInside = true;
+          void this.execute(item);
+        }
         else this.pending.push(item);
       });
 
@@ -154,6 +174,7 @@ class World {
                 seen.push(`writes ${show(row)}`);
               },
             });
+            if (this.stopping) this.rows = before;
             return { value, text: `In one step ${seen.join(", then ") || "does nothing"}` };
           } catch (error) {
             this.rows = before;
@@ -171,7 +192,9 @@ class World {
           if (amount !== PRICE) this.fault = `pay.charge got the amount ${amount}. Pass price unchanged, which is ${PRICE}.`;
           const key = options?.idempotencyKey === undefined ? null : String(options.idempotencyKey);
           if (input.declines) {
-            return { error: new Error("card_declined"), text: `Card declined for $${amount}` };
+            // The same marks that Stripe puts on a decline, because checkouts look for them.
+            const declined = Object.assign(new Error("card_declined"), { code: "card_declined", type: "card_error" });
+            return { error: declined, text: `Card declined for $${amount}` };
           }
           const earlier = key === null ? undefined : this.keys.get(key);
           if (earlier) {
@@ -210,9 +233,27 @@ class World {
 
   async execute(item: Pending) {
     const result = await item.run();
-    this.log(item.call, item.kind, result.text);
+    if (result.text !== undefined) this.log(item.call, item.kind, result.text);
     if ("error" in result) item.reject(result.error);
     else item.resolve(result.value);
+  }
+
+  /** Stops the first call's server for good. False means this stop is no different from an earlier one. */
+  async stop(inTransaction: boolean): Promise<boolean> {
+    if (inTransaction) {
+      const item = this.pending.find((p) => p.call === 0 && p.kind === "transaction")!;
+      this.stopping = true;
+      this.paidInside = false;
+      await item.run();
+      this.stopping = false;
+      if (!this.paidInside) return false;
+    }
+    this.stopped = true;
+    this.pending = this.pending.filter((p) => p.call !== 0);
+    const answered = this.outcomes[0].done;
+    this.outcomes[0].done = true;
+    this.log(0, "crash", answered ? "The server stops" : inTransaction ? "The server stops before the transaction is saved. The payment stays" : "The server stops. No answer");
+    return true;
   }
 
   /** Moves the clock, so that holds with a time limit can run out. */
@@ -255,7 +296,7 @@ function message(error: unknown) {
 }
 
 type Choice = { options: number[]; callOf: number[]; picked: number; previous: number | null; waited: boolean };
-type Run = { world: World; choices: Choice[]; rule: RuleId | null; finding: string | null };
+type Run = { world: World; choices: Choice[]; repeat: boolean; rule: RuleId | null; finding: string | null };
 
 /**
  * Runs one ordering: follow `prefix`, then let whoever moved last keep going. Someone who has just
@@ -263,8 +304,11 @@ type Run = { world: World; choices: Choice[]; rule: RuleId | null; finding: stri
  */
 async function runOrdering(handler: Handler, scenario: Scenario, prefix: number[], record: boolean): Promise<Run> {
   const world = new World(handler, record);
-  for (const call of scenario.calls) world.start(call);
+  scenario.calls.forEach((call, i) => world.start(call, scenario.crash === true && i === 0));
   const choices: Choice[] = [];
+  let stopped = !scenario.crash;
+  let repeat = false;
+  let forks = 0;
   let previous: number | null = null;
   let waited = false;
 
@@ -272,13 +316,27 @@ async function runOrdering(handler: Handler, scenario: Scenario, prefix: number[
     while (true) {
       if (!(await world.settle())) return false;
       if (!world.running && world.pending.length === 0) return true;
-      if (choices.length >= MAX_STEPS) return false;
+      if (choices.length >= MAX_STEPS || forks >= MAX_CHOICES) return false;
       const callOf = world.pending.map((p) => p.call);
       const planned: number | undefined = free ? prefix[choices.length] : undefined;
       const keep = callOf.indexOf(previous ?? -1);
       const other = callOf.findIndex((c) => c !== previous);
       const picked: number = planned ?? (waited && other >= 0 ? other : Math.max(0, keep));
-      choices.push({ options: free ? callOf.map((_, i) => i) : [picked], callOf, picked, previous, waited });
+      const stops: number[] = [];
+      if (free && !stopped && callOf.includes(0)) {
+        stops.push(STOP);
+        if (world.pending.some((p) => p.call === 0 && p.kind === "transaction")) stops.push(STOP_IN_TRANSACTION);
+      }
+      if (new Set(callOf).size > 1 || stops.length) forks++;
+      choices.push({ options: free ? [...callOf.map((_, i) => i), ...stops] : [picked], callOf, picked, previous, waited });
+      if (picked < 0) {
+        stopped = true;
+        previous = null;
+        waited = false;
+        repeat = !(await world.stop(picked === STOP_IN_TRANSACTION));
+        if (repeat) return true;
+        continue;
+      }
       const [item] = world.pending.splice(picked, 1);
       previous = item.call;
       waited = item.kind === "wait";
@@ -288,12 +346,26 @@ async function runOrdering(handler: Handler, scenario: Scenario, prefix: number[
 
   let finished = await drive(true);
   const retry = scenario.retry;
-  if (finished && retry && !world.owners().includes(retry.buyer)) {
+  if (repeat) return { world, choices, repeat, rule: null, finding: null };
+  const arrive = async (call: Call) => {
     world.pass(60 * 60 * 1000);
-    world.start(retry);
+    world.start(call);
     finished = await drive(false);
-  }
-  return { world, choices, ...judge(world, scenario, finished) };
+  };
+  if (finished && scenario.crash) {
+    // An hour later Ana tries again and Chloe wants the seat too. After a stop, either may be first.
+    let chloeFirst = false;
+    if (world.stopped) {
+      const planned = prefix[choices.length] ?? 0;
+      choices.push({ options: [0, 1], callOf: [0, 0], picked: planned, previous: null, waited: false });
+      chloeFirst = planned === 1;
+    }
+    const others = scenario.others ?? [];
+    if (chloeFirst) for (const call of others) if (finished) await arrive(call);
+    if (finished && retry && !world.owners().includes(retry.buyer)) await arrive(retry);
+    if (!chloeFirst) for (const call of others) if (finished) await arrive(call);
+  } else if (finished && retry && !world.owners().includes(retry.buyer)) await arrive(retry);
+  return { world, choices, repeat, ...judge(world, scenario, finished) };
 }
 
 /** The verdict. Plain arithmetic over who was told yes and who paid. */
@@ -318,7 +390,9 @@ function judge(world: World, scenario: Scenario, finished: boolean): { rule: Rul
     const last = scenario.retry?.buyer;
     return {
       rule: "seat-stuck",
-      finding: last
+      finding: scenario.crash
+        ? "Nobody has the seat, and nobody can buy it any more."
+        : last
         ? `Nobody has the seat, and ${last} still can't buy it.`
         : "Nobody got the seat, though it was free and the cards worked.",
     };
@@ -345,6 +419,7 @@ async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioRe
       const prefix = level[at];
       level[at] = [];
       const run = await runOrdering(handler, scenario, prefix, false);
+      if (run.repeat) continue;
       tried++;
       if (run.rule) {
         broken++;
@@ -360,7 +435,7 @@ async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioRe
           // After a wait the longest-parked call is next in line. Jumping that queue is an interruption
           // too. Otherwise two waiting calls could pass the turn back and forth for free, forever.
           const natural = waited ? option === callOf.findIndex((c) => c !== previous) : callOf[option] === previous;
-          const interrupts = couldStay && !natural;
+          const interrupts = option < 0 || (couldStay && !natural);
           (queue[cost + (interrupts ? 1 : 0)] ??= []).push([...picks.slice(0, i), option]);
         }
       }
@@ -370,7 +445,9 @@ async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioRe
   const left = queue.some((level) => level?.some((p) => p.length > 0));
   const shown = await runOrdering(handler, scenario, first?.prefix ?? [], true);
   // Leave the late buyer out of the replay when the failure has nothing to do with them.
-  const idle = first && scenario.retry && !first.finding.includes(scenario.retry.buyer);
+  const { calls, steps } = shown.world;
+  const last = calls.length - 1;
+  const idle = first !== null && first.rule !== "seat-stuck" && last >= scenario.calls.length && !first.finding.includes(calls[last].buyer);
   return {
     id: scenario.id,
     tried,
@@ -378,7 +455,7 @@ async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioRe
     complete: !left,
     rule: first?.rule ?? null,
     finding: first?.finding ?? null,
-    steps: shown.world.steps.filter((s) => !(idle && s.call >= scenario.calls.length)).slice(0, 60),
+    steps: steps.filter((s) => !(idle && s.call === last)).slice(0, 60),
   };
 }
 

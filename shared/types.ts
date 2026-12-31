@@ -7,7 +7,7 @@ export type Step = {
   /** Index into the scenario's calls. */
   call: number;
   who: string;
-  kind: "read" | "write" | "transaction" | "charge" | "refund" | "wait" | "answer";
+  kind: "read" | "write" | "transaction" | "charge" | "refund" | "wait" | "answer" | "crash";
   text: string;
 };
 
@@ -51,4 +51,4 @@ export type Report = {
   crowd: CrowdReport;
 };
 
-export type ScenarioId = "last-seat" | "double-click" | "declined-card" | "declined-double-click";
+export type ScenarioId = "last-seat" | "double-click" | "declined-card" | "declined-double-click" | "crash";

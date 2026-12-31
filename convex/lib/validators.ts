@@ -17,7 +17,7 @@ const step = v.object({
   who: v.string(),
   kind: v.union(
     v.literal("read"), v.literal("write"), v.literal("transaction"), v.literal("charge"),
-    v.literal("refund"), v.literal("wait"), v.literal("answer"),
+    v.literal("refund"), v.literal("wait"), v.literal("answer"), v.literal("crash"),
   ),
   text: v.string(),
 });
@@ -29,6 +29,7 @@ export const report = v.object({
     v.object({
       id: v.union(
         v.literal("last-seat"), v.literal("double-click"), v.literal("declined-card"), v.literal("declined-double-click"),
+        v.literal("crash"),
       ),
       tried: v.number(),
       broken: v.number(),
@@ -45,6 +46,18 @@ export const report = v.object({
     taken: v.number(),
     finished: v.boolean(),
   }),
+});
+
+export const repairStatus = v.union(v.literal("waiting"), v.literal("running"), v.literal("done"), v.literal("failed"));
+/** What the mechanic is busy with while a repair runs. */
+export const repairStage = v.union(v.literal("writing"), v.literal("testing"));
+
+/** One version of the code and its marks. The first is always the original, so it has no note. */
+export const attempt = v.object({
+  code: v.string(),
+  note: v.union(v.string(), v.null()),
+  report: v.optional(report),
+  error: v.optional(v.string()),
 });
 
 // The stored shape and the examiner's shape must stay the same type, in both directions.

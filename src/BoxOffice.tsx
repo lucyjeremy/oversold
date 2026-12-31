@@ -1,13 +1,16 @@
 import { ConvexError } from "convex/values";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { MAX_SOURCE } from "../shared/compile";
+import { fitsTheTest } from "../shared/mechanic";
 import { SAMPLES, sampleSource, type SampleId } from "../shared/samples";
 import { PROMPT, REPO } from "./copy";
 import { LiveSeat } from "./LiveSeat";
+import { AskMechanic } from "./AskMechanic";
 import { report } from "./reporting";
 import { isSure, Pile, Results, StillFails, times } from "./Results";
+import { Fifteen } from "./Fifteen";
 import { useBrowserExam } from "./useBrowserExam";
 import { loadDraft, saveDraft, YOURS_HASH } from "./draft";
 
@@ -17,13 +20,18 @@ export function BoxOffice() {
   const [tab, setTab] = useState<SampleId | "yours">(location.hash === YOURS_HASH ? "yours" : START);
   const [yours, setYours] = useState(loadDraft);
   const desk = useRef<HTMLElement>(null);
+  const tabNow = useRef(tab);
+  tabNow.current = tab;
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [fitting, setFitting] = useState(false);
+  const [fitted, setFitted] = useState<{ before: string; note: string | null } | null>(null);
   const { exam, run, clear } = useBrowserExam(tab !== "yours" ? sampleSource(tab) : yours.trim() ? yours : null);
   const front = useQuery(api.exams.frontDoor);
   const startSample = useMutation(api.exams.startSample);
   const startCustom = useMutation(api.exams.startCustom);
+  const fit = useAction(api.mechanic.fit);
 
   const source = tab === "yours" ? yours : sampleSource(tab);
   const result = exam.state === "done" ? exam.report : null;
@@ -45,6 +53,15 @@ export function BoxOffice() {
     requestAnimationFrame(() => desk.current?.querySelector("textarea")?.focus({ preventScroll: true }));
   }
 
+  function openCode(code: string) {
+    setTab("yours");
+    setFitted(null);
+    setNotice(null);
+    edit(code);
+    run(code);
+    desk.current?.scrollIntoView({ block: "start" });
+  }
+
   function edit(code: string) {
     setYours(code);
     saveDraft(code);
@@ -64,6 +81,25 @@ export function BoxOffice() {
     }
   }
 
+  async function rewrite() {
+    setFitting(true);
+    setNotice(null);
+    try {
+      const answer = await fit({ source: yours });
+      if ("error" in answer) return setNotice(answer.error);
+      setFitted({ before: yours, note: answer.note });
+      edit(answer.code);
+      // The visitor may be looking at a sample by now. Don't put this result under it.
+      if (tabNow.current === "yours") run(answer.code);
+    } catch (error) {
+      if (error instanceof ConvexError) return setNotice(String(error.data));
+      report(error, "fit");
+      setNotice("The AI did not answer. Check your connection and try again.");
+    } finally {
+      setFitting(false);
+    }
+  }
+
   async function copyPrompt() {
     try {
       await navigator.clipboard.writeText(PROMPT);
@@ -74,6 +110,9 @@ export function BoxOffice() {
     }
   }
 
+  const tooLong = tab === "yours" && yours.length > MAX_SOURCE;
+  const needsFit = tab === "yours" && !!yours.trim() && !fitsTheTest(yours);
+  const canFit = needsFit && front?.mechanic === true;
   const noSandbox = tab === "yours" && front?.sandbox === false;
 
   return (
@@ -91,8 +130,8 @@ export function BoxOffice() {
             </h1>
             {result && <StillFails report={result} />}
             <p>
-              Paste the checkout your AI wrote. Oversold sends 100 buyers at one seat, then tries the orders
-              their clicks could land in and shows you the one that breaks it.
+              Paste the checkout your AI wrote. Oversold sends 100 buyers at one seat, tries the orders their
+              clicks could land in, stops the server halfway, and shows you the moment it breaks.
             </p>
             {tab !== "yours" && <button className="button" onClick={testYours}>Test your own checkout</button>}
           </div>
@@ -110,11 +149,18 @@ export function BoxOffice() {
             {tab === "yours" ? (
               <>
                 <div className="editor-help">
-                  <p>Ask your coding agent to fit your checkout to this test, then paste what it gives you.</p>
+                  <p>{front?.mechanic ? "Paste any checkout, in any language. An AI can rewrite it to fit this test, or your own agent can." : "Ask your coding agent to fit your checkout to this test, then paste what it gives you."}</p>
                   <button className="button small" onClick={copyPrompt}>{copied ? "Prompt copied" : "Copy the prompt"}</button>
                 </div>
+                {fitted && (
+                  <p className="notice fitted">
+                    An AI rewrote this to fit the test{fitted.note ? `. It says: “${fitted.note}”` : "."} Check that your logic is still
+                    the same, because the verdict is about this version.{" "}
+                    <button className="link" onClick={() => { edit(fitted.before); setFitted(null); clear(); }}>Go back to mine</button>
+                  </p>
+                )}
                 <textarea
-                  value={yours} onChange={(e) => edit(e.target.value)} maxLength={MAX_SOURCE} spellCheck={false}
+                  value={yours} onChange={(e) => edit(e.target.value)} readOnly={fitting} spellCheck={false}
                   autoCapitalize="off" autoCorrect="off" aria-label="Your checkout code"
                   placeholder={"async function buy({ db, pay, buyer, seat, price, requestId }) {\n  // paste your checkout here\n}"}
                 />
@@ -128,21 +174,31 @@ export function BoxOffice() {
           </div>
           <div className="desk-actions">
             {tab === "yours" && (
-              <button className="button" disabled={!yours.trim() || exam.state === "running"} onClick={() => run(yours)}>
+              <>
+              {canFit && <button className="button" disabled={fitting || tooLong} onClick={rewrite}>{fitting ? "Rewriting..." : "Rewrite it to fit the test"}</button>}
+              <button className={`button ${canFit ? "plain" : ""}`} disabled={!yours.trim() || fitting || tooLong || exam.state === "running"} onClick={() => run(yours)}>
                 Send 100 buyers
               </button>
+              </>
             )}
-            <button className={`button ${tab === "yours" ? "plain" : ""}`} disabled={printing || !source.trim() || noSandbox} onClick={print}>
+            <button className={`button ${tab === "yours" ? "plain" : ""}`} disabled={printing || fitting || !source.trim() || noSandbox || needsFit || tooLong} onClick={print}>
               {printing ? "Printing..." : "Print a receipt to share"}
             </button>
             <p>
               {noSandbox
                 ? "This runs on your own computer. Shareable receipts for pasted code are off right now, because the sandbox is not connected."
+                : canFit
+                  ? "This is not in the test's form yet. An AI service gets your code and changes only how it talks to the database and the card. It is told to keep your mistakes."
                 : tab === "yours"
                   ? "Sending buyers runs on your own computer. A receipt runs your code again in a sealed sandbox. Anyone with its link can see your code for 30 days."
                   : "The receipt runs the same exam again on our server and gives you a link."}
             </p>
           </div>
+          {tooLong && (
+            <p className="notice" role="alert">
+              This is {yours.length.toLocaleString("en")} characters. Paste only the checkout, up to {MAX_SOURCE.toLocaleString("en")}.
+            </p>
+          )}
           {notice && <p className="notice" role="alert">{notice}</p>}
         </section>
 
@@ -153,9 +209,13 @@ export function BoxOffice() {
           <>
             {stale && <p className="notice">You changed the code. Send the buyers again to see the new result.</p>}
             <Results report={result} />
+            {!result.passed && !stale && front?.mechanic && exam.state === "done" && (
+              <AskMechanic source={exam.source} sampleId={tab === "yours" ? undefined : tab} />
+            )}
           </>
         )}
 
+        <Fifteen open={openCode} />
         <LiveSeat />
       </main>
       <footer>

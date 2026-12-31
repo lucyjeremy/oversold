@@ -1,12 +1,14 @@
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
+import { AskMechanic } from "./AskMechanic";
 import { saveDraft, YOURS_HASH } from "./draft";
 import { SAMPLES } from "../shared/samples";
 import { isSure, Pile, Results, StillFails, times } from "./Results";
 
 export function ReceiptPage({ slug }: { slug: string }) {
   const exam = useQuery(api.exams.get, { slug });
+  const front = useQuery(api.exams.frontDoor);
   const [copied, setCopied] = useState<"no" | "yes" | "blocked">("no");
 
   const soldFor = exam?.report?.crowd.winners.length;
@@ -68,6 +70,7 @@ export function ReceiptPage({ slug }: { slug: string }) {
           {exam.status !== "failed" && <Pile report={report} />}
         </section>
         {report && <Results report={report} />}
+        {report && !report.passed && front?.mechanic && <AskMechanic source={exam.source} sampleId={exam.sampleId ?? undefined} />}
         <section className="desk"><div className="editor"><div className="editor-help"><p>The code that was tested</p></div><pre tabIndex={0}><code>{exam.source}</code></pre></div></section>
       </main>
     </>

@@ -1,4 +1,5 @@
-// Writes the two generated files: sample sources as text, and the examiner bundled for the sandbox.
+// Writes the generated files: sample sources as text, the examiner bundled for the sandbox, and the
+// marks of the fifteen AI-written checkouts in evidence/.
 import { readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
@@ -15,3 +16,20 @@ const out = await build({
   format: "cjs", minify: true, write: false,
 });
 writeFileSync("shared/sandboxProgram.generated.ts", `${header}export const SANDBOX_PROGRAM = ${JSON.stringify(out.outputFiles[0].text)};\n`);
+
+// Mark the evidence with the examiner as it is now, so the numbers on the site can't go stale.
+const marker = await build({
+  stdin: { contents: 'export { runExam } from "./shared/engine"; export { compile } from "./shared/compile"; export { explain } from "./shared/scenarios";', resolveDir: ".", loader: "ts" },
+  bundle: true, platform: "node", format: "esm", write: false,
+});
+const { runExam, compile, explain } = await import(`data:text/javascript;base64,${Buffer.from(marker.outputFiles[0].contents).toString("base64")}`);
+const { answers } = JSON.parse(readFileSync("evidence/ai-checkouts.json", "utf8"));
+const log = { error: console.error, warn: console.warn, log: console.log };
+console.error = console.warn = console.log = () => {};
+const marks = [];
+for (const { id, group, code, unclear } of answers) {
+  const report = await runExam(compile(code));
+  marks.push({ id, group, unclear: Boolean(unclear), failed: report.scenarios.filter((s) => s.rule).map((s) => ({ exam: s.id, rule: s.rule, name: explain(report, s).name })) });
+}
+Object.assign(console, log);
+writeFileSync("shared/evidence.generated.ts", `${header}export const EVIDENCE: { id: string; group: string; unclear: boolean; failed: { exam: string; rule: string; name: string }[] }[] = ${JSON.stringify(marks, null, 1)};\n`);

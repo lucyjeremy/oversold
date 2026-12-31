@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { explain, SCENARIOS, SEAT } from "../shared/scenarios";
+import { laneName } from "../shared/mechanic";
 import type { Report, ScenarioReport } from "../shared/types";
 
 export const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
@@ -104,13 +105,7 @@ function Replay({ scenario }: { scenario: ScenarioReport }) {
   const [at, setAt] = useState(steps.length);
   const [playing, setPlaying] = useState(false);
   const calls = [...new Set(steps.map((s) => s.call))].sort();
-  const lanes = calls.map((call) => {
-    const who = steps.find((s) => s.call === call)!.who;
-    const nth = calls.filter((c) => c < call && steps.find((s) => s.call === c)!.who === who).length;
-    const clicks = SCENARIOS.find((s) => s.id === scenario.id)!.calls.filter((c) => c.buyer === who).length;
-    if (clicks > 1) return `${who}, click ${nth + 1}`;
-    return call >= SCENARIOS.find((s) => s.id === scenario.id)!.calls.length ? `${who}, later` : who;
-  });
+  const lanes = calls.map((call) => laneName(scenario, steps.find((s) => s.call === call)!));
 
   useEffect(() => {
     if (!playing) return;

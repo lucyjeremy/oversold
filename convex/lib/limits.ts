@@ -10,16 +10,20 @@ const limits = new RateLimiter(components.rateLimiter, {
   sampleExamEach: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 10 },
   sandboxExam: { kind: "token bucket", rate: 120, period: HOUR, capacity: 6 },
   sandboxExamEach: { kind: "token bucket", rate: 60, period: HOUR, capacity: 4 },
+  // Counted in AI requests. A repair takes three.
+  ai: { kind: "token bucket", rate: 90, period: 24 * HOUR, capacity: 60 },
+  aiEach: { kind: "token bucket", rate: 12, period: HOUR, capacity: 9 },
   liveRound: { kind: "token bucket", rate: 120, period: HOUR, capacity: 10 },
   liveRoundEach: { kind: "token bucket", rate: 40, period: HOUR, capacity: 5 },
 });
 
-export async function take(ctx: MutationCtx, name: "sampleExam" | "sandboxExam" | "liveRound") {
+export async function take(ctx: MutationCtx, name: "sampleExam" | "sandboxExam" | "liveRound" | "ai", count = 1) {
   const { ip } = await ctx.meta.getRequestMetadata();
-  const mine = ip ? await limits.limit(ctx, `${name}Each`, { key: bucket(ip) }) : null;
-  const all = mine && !mine.ok ? mine : await limits.limit(ctx, name);
+  const mine = ip ? await limits.limit(ctx, `${name}Each`, { key: bucket(ip), count }) : null;
+  const all = mine && !mine.ok ? mine : await limits.limit(ctx, name, { count });
   if (!all.ok) {
-    throw new ConvexError(`The box office is busy. Try again in ${Math.ceil((all.retryAfter ?? 1000) / 1000)} seconds.`);
+    const seconds = Math.ceil((all.retryAfter ?? 1000) / 1000);
+    throw new ConvexError(`The box office is busy. Try again in ${seconds < 120 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`}.`);
   }
 }
 

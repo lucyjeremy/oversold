@@ -15,7 +15,7 @@ import { report } from "./lib/validators";
 const DAY = 24 * 60 * 60 * 1000;
 const KEEP_FOR = 30 * DAY;
 
-function newSlug() {
+export function newSlug() {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   return Array.from(bytes, (b) => (b % 36).toString(36)).join("");
 }
@@ -122,7 +122,7 @@ export const finish = internalMutation({
 });
 
 /** A report from the sandbox was written next to untrusted code, so check that it holds together. */
-function addsUp(report: Report) {
+export function addsUp(report: Report) {
   const everyExam =
     report.scenarios.length === SCENARIOS.length && report.scenarios.every((s, i) => s.id === SCENARIOS[i].id);
   const passed =
@@ -205,6 +205,7 @@ export const frontDoor = query({
   args: {},
   returns: v.object({ exams: v.number(), failed: v.number(), extraSeats: v.number(),
     sandbox: v.boolean(),
+    mechanic: v.boolean(),
     /** Safe to publish: a Sentry DSN can only send reports. */
     sentryDsn: v.union(v.string(), v.null()),
   }),
@@ -215,6 +216,7 @@ export const frontDoor = query({
       failed: totals?.failed ?? 0,
       extraSeats: totals?.extraSeats ?? 0,
       sandbox: Boolean(env.DAYTONA_API_KEY),
+      mechanic: Boolean(env.AI_API_KEY && env.AI_MODEL && env.DAYTONA_API_KEY),
       sentryDsn: env.SENTRY_DSN || null,
     };
   },

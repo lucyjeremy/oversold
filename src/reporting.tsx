@@ -10,7 +10,7 @@ type SentryModule = typeof import("@sentry/browser");
 let sentry: SentryModule | null = null;
 let started = false;
 
-const hideReceipt = (text: string) => text.replace(/\/r\/[a-z0-9]+/g, "/r/[receipt]");
+const hideReceipt = (text: string) => text.replace(/\/(r|fix)\/[a-z0-9]+/g, "/$1/[receipt]");
 
 function start(dsn: string) {
   if (started) return;

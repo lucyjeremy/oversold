@@ -1,0 +1,70 @@
+import { useState } from "react";
+import { EVIDENCE } from "../shared/evidence.generated";
+import { REPO } from "./copy";
+import { report } from "./reporting";
+
+const WORDS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const word = (n: number) => WORDS[n] ?? String(n);
+const broke = EVIDENCE.filter((e) => e.failed.length > 0 && !e.unclear);
+const count = (rule: string) => broke.filter((e) => e.failed.some((f) => f.rule === rule)).length;
+
+const unclear = EVIDENCE.filter((e) => e.unclear).length;
+const onlyCrash = EVIDENCE.every((e) => e.failed.every((f) => f.exam === "crash"));
+const GROUPS = [
+  { id: "stack", name: "Asked for an ordinary Node, Postgres and Stripe route", how: "Rewritten to fit the test, mistakes included. " },
+  { id: "blocks", name: "Asked with safe building blocks laid out for it", how: "" },
+];
+
+/** What happened when we asked an AI. The marks are made by the examiner at build time. */
+export function Fifteen({ open }: { open: (code: string) => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function show(id: string) {
+    setBusy(id);
+    try {
+      const { default: evidence } = await import("../evidence/ai-checkouts.json");
+      open(evidence.answers.find((a) => a.id === id)!.code);
+    } catch (error) {
+      report(error, "open evidence");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="fifteen">
+      <div>
+        <h2>We asked an AI for {EVIDENCE.length} checkouts</h2>
+        <p>
+          {onlyCrash && "All of them survived two buyers at once, the double click and the declined card. Then we stopped the server halfway through a payment. "}
+          <b>{word(broke.length)} of the {EVIDENCE.length} broke.</b> {word(count("charged-no-seat"))} took Ana's money and sold her seat to somebody else.{" "}
+          {word(count("seat-stuck"))} left the seat locked until somebody repairs it by hand.
+          {unclear > 0 && ` ${word(unclear)} more is unclear, because our question was.`}
+        </p>
+        <p>
+          The six ordinary routes break the same way as they were written, on a real Postgres.{" "}
+          <a href={`${REPO}/tree/main/evidence`}>Every question, answer and check</a>
+        </p>
+      </div>
+      <div className="fifteen-groups">
+        {GROUPS.map((g) => {
+          const mine = EVIDENCE.filter((e) => e.group === g.id);
+          return (
+            <div key={g.id}>
+              <h3>{g.name}</h3>
+              <p>{mine.filter((e) => broke.includes(e)).length} of {mine.length} broke. {g.how}Press one to test it yourself.</p>
+              <div className="cells">
+                {mine.map((e, i) => (
+                  <button key={e.id} className={e.unclear ? "unclear" : e.failed.length ? "bad" : "good"} disabled={busy !== null} onClick={() => show(e.id)}>
+                    <span>No. {i + 1}</span>
+                    {e.unclear ? "Unclear" : e.failed[0]?.name ?? "Holds"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
