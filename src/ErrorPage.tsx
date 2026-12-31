@@ -1,5 +1,4 @@
 import { Component, type ReactNode } from "react";
-import { report } from "./reporting";
 
 export class ErrorPage extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false };
@@ -7,7 +6,7 @@ export class ErrorPage extends Component<{ children: ReactNode }, { broken: bool
     return { broken: true };
   }
   componentDidCatch(error: unknown) {
-    report(error, "page");
+    console.error("page", error);
   }
   render() {
     if (!this.state.broken) return this.props.children;

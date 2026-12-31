@@ -12,8 +12,6 @@
     "@fontsource/big-shoulders-display": "^6.0.2",
     "@fontsource/martian-mono": "^6.0.3",
     "@mastra/core": "^1.91.0",
-    "@sentry/browser": "^11.30.0",
-    "@sentry/node": "^11.30.0",
     "convex": "^1.52.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

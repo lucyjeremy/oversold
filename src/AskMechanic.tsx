@@ -2,7 +2,6 @@ import { ConvexError } from "convex/values";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { api } from "../convex/_generated/api";
-import { report } from "./reporting";
 
 /** Sends a failing checkout to the mechanic and moves on to its page. */
 export function AskMechanic({ source, sampleId, again }: { source: string; sampleId?: string; again?: boolean }) {
@@ -18,7 +17,7 @@ export function AskMechanic({ source, sampleId, again }: { source: string; sampl
     } catch (error) {
       setBusy(false);
       if (error instanceof ConvexError) return setNotice(String(error.data));
-      report(error, "ask mechanic");
+      console.error("ask mechanic", error);
       setNotice("The mechanic did not answer. Check your connection and try again.");
     }
   }

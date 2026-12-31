@@ -8,7 +8,6 @@ import { SAMPLES, sampleSource, type SampleId } from "../shared/samples";
 import { PROMPT, REPO } from "./copy";
 import { LiveSeat } from "./LiveSeat";
 import { AskMechanic } from "./AskMechanic";
-import { report } from "./reporting";
 import { isSure, Pile, Results, StillFails, times } from "./Results";
 import { Fifteen } from "./Fifteen";
 import { useBrowserExam } from "./useBrowserExam";
@@ -80,7 +79,7 @@ export function BoxOffice() {
     } catch (error) {
       setPrinting(false);
       if (error instanceof ConvexError) return setNotice(String(error.data));
-      report(error, "print receipt");
+      console.error("print receipt", error);
       setNotice("The receipt did not print. Check your connection and try again.");
     }
   }
@@ -101,7 +100,7 @@ export function BoxOffice() {
     } catch (error) {
       if (dropped()) return;
       if (error instanceof ConvexError) return setNotice(String(error.data));
-      report(error, "fit");
+      console.error("fit", error);
       setNotice("The AI did not answer. Check your connection and try again.");
     } finally {
       if (!dropped()) setFitting(false);

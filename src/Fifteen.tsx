@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { EVIDENCE } from "../shared/evidence.generated";
 import { REPO } from "./copy";
-import { report } from "./reporting";
 
 const WORDS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const word = (n: number) => WORDS[n] ?? String(n);
@@ -25,7 +24,7 @@ export function Fifteen({ open }: { open: (code: string) => void }) {
       const { default: evidence } = await import("../evidence/ai-checkouts.json");
       open(evidence.answers.find((a) => a.id === id)!.code);
     } catch (error) {
-      report(error, "open evidence");
+      console.error("open evidence", error);
     } finally {
       setBusy(null);
     }

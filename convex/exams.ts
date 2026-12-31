@@ -206,8 +206,6 @@ export const frontDoor = query({
   returns: v.object({ exams: v.number(), failed: v.number(), extraSeats: v.number(),
     sandbox: v.boolean(),
     mechanic: v.boolean(),
-    /** Safe to publish: a Sentry DSN can only send reports. */
-    sentryDsn: v.union(v.string(), v.null()),
   }),
   handler: async (ctx) => {
     const totals = await ctx.db.query("totals").first();
@@ -217,7 +215,6 @@ export const frontDoor = query({
       extraSeats: totals?.extraSeats ?? 0,
       sandbox: Boolean(env.DAYTONA_API_KEY),
       mechanic: Boolean(env.AI_API_KEY && env.AI_MODEL && env.DAYTONA_API_KEY),
-      sentryDsn: env.SENTRY_DSN || null,
     };
   },
 });

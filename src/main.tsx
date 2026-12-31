@@ -9,7 +9,6 @@ import { BoxOffice } from "./BoxOffice";
 import { ErrorPage } from "./ErrorPage";
 import { FixPage } from "./FixPage";
 import { ReceiptPage } from "./ReceiptPage";
-import { Reporting } from "./reporting";
 import "./styles.css";
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL);
@@ -18,7 +17,7 @@ const [, page, slug] = location.pathname.match(/^\/(r|fix)\/([a-z0-9]+)\/?$/) ??
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorPage>
-      <ConvexProvider client={convex}><Reporting />{page === "r" ? <ReceiptPage slug={slug} /> : page === "fix" ? <FixPage slug={slug} /> : <BoxOffice />}</ConvexProvider>
+      <ConvexProvider client={convex}>{page === "r" ? <ReceiptPage slug={slug} /> : page === "fix" ? <FixPage slug={slug} /> : <BoxOffice />}</ConvexProvider>
     </ErrorPage>
   </StrictMode>,
 );

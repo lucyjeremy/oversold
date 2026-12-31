@@ -2,7 +2,6 @@ import { ConvexError } from "convex/values";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
-import { report } from "./reporting";
 import { times } from "./Results";
 
 type Side = { answered: number; sold: number[] };
@@ -30,7 +29,7 @@ export function LiveSeat() {
     } catch (error) {
       if (error instanceof ConvexError) setNotice(String(error.data));
       else {
-        report(error, "live round");
+        console.error("live round", error);
         setNotice("The buyers did not arrive. Check your connection and try again.");
       }
     } finally {

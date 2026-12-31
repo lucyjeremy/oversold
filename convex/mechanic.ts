@@ -15,7 +15,6 @@ import { describeFailure, FIT_INSTRUCTIONS, fitsTheTest, readAnswer, REPAIR_INST
 import { internal } from "./_generated/api";
 import { env, action, internalAction } from "./_generated/server";
 import { openExamRoom, type Answer } from "./lib/examRoom";
-import { reportError } from "./lib/reportError";
 import { MAX_TRIES } from "./repairs";
 
 function agent(id: string, instructions: string) {
@@ -118,7 +117,7 @@ export const repair = internalAction({
       }
       await ctx.runMutation(internal.repairs.finish, { repairId });
     } catch (error) {
-      await reportError(error, "mechanic");
+      console.error("repair failed", error);
       const why = waitingFor === "The AI" ? "It runs on a free quota and may be busy." : "Nothing is wrong with your code.";
       await ctx.runMutation(internal.repairs.fail, { repairId, error: `${waitingFor} did not answer. ${why} Try again in a few minutes.` });
     } finally {
@@ -140,7 +139,7 @@ export const fit = action({
       if (!fitsTheTest(answer.code)) return { error: "The AI found no checkout in this. Paste the code that takes the payment and saves the sale." };
       return answer;
     } catch (error) {
-      await reportError(error, "fit");
+      console.error("fit failed", error);
       return { error: "The AI did not answer. Try again in a minute, or copy the prompt and use your own agent." };
     }
   },

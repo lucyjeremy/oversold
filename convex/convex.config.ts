@@ -13,8 +13,6 @@ const app = defineApp({
     AI_API_KEY: v.optional(v.string()),
     AI_MODEL: v.optional(v.string()),
     AI_BASE_URL: v.optional(v.string()),
-    // Turns on browser error reports. No rebuild needed, because the page asks for it.
-    SENTRY_DSN: v.optional(v.string()),
   },
 });
 app.use(rateLimiter);

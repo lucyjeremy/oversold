@@ -90,7 +90,6 @@ The same kind of agent also helps you get in. Paste a checkout in any language, 
 | [Convex](https://convex.dev) | Runs sample exams, stores receipts and updates open pages live. It is also a test subject: the live seat sells the same seat through an action with a gap, and through one mutation. Scheduled functions send the buyers, close exams that go silent, and clean up. Two components do real work: the rate limiter gives each visitor a fair share and caps how much work can start, and static hosting serves this site. | [`live.ts`](convex/live.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts), [`convex.config.ts`](convex/convex.config.ts) |
 | [Daytona](https://daytona.io) | Runs every piece of code we did not write: pasted checkouts and whatever the mechanic comes up with. Each job gets a new sandbox with no network, which is deleted right after. | [`examRoom.ts`](convex/lib/examRoom.ts), [`sandbox.ts`](convex/sandbox.ts) |
 | [Mastra](https://mastra.ai) | Runs the mechanic: an agent inside a workflow that loops until the exams pass or three tries are used. A second agent fits pasted code to the exam. | [`mechanic.ts`](convex/mechanic.ts), [`shared/mechanic.ts`](shared/mechanic.ts) |
-| [Sentry](https://sentry.io) | Wired in, and not connected on the live site yet. Hears about it when a page breaks, a sandbox never starts or the AI is out of quota. Reports leave out pasted code, prompts and receipt links. | [`reporting.tsx`](src/reporting.tsx), [`reportError.ts`](convex/lib/reportError.ts) |
 
 ## How it fits together
 
@@ -175,7 +174,6 @@ These are set on your Convex deployment with `npx convex env set`, and each one 
 | --- | --- |
 | `DAYTONA_API_KEY` | Receipts for pasted code |
 | `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | The mechanic and the rewrite, with any OpenAI-compatible API. The base URL defaults to Groq. Needs Daytona too. |
-| `SENTRY_DSN` | Error reports |
 To put it online, run `npm run deploy`.
 
 ## License

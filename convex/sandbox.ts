@@ -4,7 +4,6 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { env, internalAction } from "./_generated/server";
 import { openExamRoom } from "./lib/examRoom";
-import { reportError } from "./lib/reportError";
 
 /** Runs pasted code in a fresh Daytona sandbox: no network, one exam, then deleted. */
 export const run = internalAction({
@@ -21,7 +20,7 @@ export const run = internalAction({
       if ("report" in answer) await ctx.runMutation(internal.exams.finish, { examId, report: answer.report });
       else await ctx.runMutation(internal.exams.fail, { examId, error: answer.error });
     } catch (error) {
-      await reportError(error, "sandbox");
+      console.error("sandbox exam failed", error);
       await ctx.runMutation(internal.exams.fail, { examId, error: "The sandbox did not answer. Try again in a minute." });
     } finally {
       await room?.close();

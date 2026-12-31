@@ -34,7 +34,6 @@ type Env = {
   readonly AI_BASE_URL: string | undefined;
   readonly AI_MODEL: string | undefined;
   readonly DAYTONA_API_KEY: string | undefined;
-  readonly SENTRY_DSN: string | undefined;
 };
 
 /**
