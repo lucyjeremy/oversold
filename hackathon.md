@@ -2,24 +2,25 @@
 
 - **Project:** Oversold
 - **Event:** Build Break
-- **What it does:** Tests a checkout function for race conditions by trying the orders its database and payment calls could land in, then prints the ordering that breaks it.
+- **What it does:** Tests a checkout for race conditions and crashes by trying the orders its steps could land in and stopping the server between them, then lets an AI repair it under the same exams.
 - **Live app:** https://judicious-hummingbird-296.convex.site
 - **Repo:** https://github.com/lucyjeremy/oversold
 - **Frontend:** Convex static hosting
 - **Convex deployment:** https://judicious-hummingbird-296.convex.cloud
 - **Components:** @convex-dev/rate-limiter, @convex-dev/static-hosting
-- **Partner stack:** convex, daytona, sentry
+- **Partner stack:** convex, daytona, mastra, sentry
 - **Convex features:** schema, indexes, realtime queries, mutations, actions, Node actions, scheduled functions, crons, HTTP actions, components, typed environment variables
 - **Auth:** none
-- **AI models:** none
+- **AI models:** an open model on Groq, set by `AI_MODEL` on the deployment
 - **Started:** 2026-12-31T12:27:44Z
-- **Last updated:** 2026-12-31T13:38:05Z
+- **Last updated:** 2026-12-31T14:08:35Z
 
 ## Partner evidence
 
 - **Convex:** runs sample exams, stores receipts, and hosts the live seat that is sold through a careless action and a careful mutation (`convex/schema.ts`, `convex/exams.ts`, `convex/live.ts`, `convex/crons.ts`)
-- **Daytona:** runs pasted code in a new sandbox with no network for each shareable receipt (`convex/sandbox.ts`)
-- **Sentry:** browser error reports without pasted code or receipt links; wired in, but off until `SENTRY_DSN` is set (`convex/convex.config.ts`, `src/reporting.tsx`)
+- **Daytona:** runs every piece of code we did not write, pasted checkouts and the mechanic's versions, in new sandboxes with no network (`convex/lib/examRoom.ts`, `convex/sandbox.ts`, `convex/mechanic.ts`)
+- **Mastra:** an agent inside a workflow that rewrites a failing checkout until the exams pass or three tries are used, and a second agent that fits pasted code to the exam (`convex/mechanic.ts`)
+- **Sentry:** reports broken pages, sandboxes that never start and an AI that is out of quota, without pasted code; wired in, but off until `SENTRY_DSN` is set (`src/reporting.tsx`, `convex/lib/reportError.ts`)
 
 ## Log
 
@@ -42,3 +43,10 @@ Reviewed the exams before submitting and found that our own "correct" sample was
 The same review led to fairer waiting for locks and timed holds, advice that matches what the replay shows, "No failure yet" when the search stops at 10,000 orderings, limits per visitor through Convex request metadata, a consistency check on sandbox reports, and a job that closes exams that never started (`shared/engine.ts`, `convex/lib/limits.ts`, `convex/exams.ts`, `convex/crons.ts`).
 
 38 tests now cover the verdicts, the ordering counts, the Convex functions, and that Convex and the sandbox program give the same report. GitHub Actions runs them on every push (`tests/`, `.github/workflows/ci.yml`).
+
+### 2026-12-31 - cb129ad
+Asked fresh coding sessions for fifteen checkouts, to see whether the exams say anything about real AI code. All fifteen survived every race, so the exams were too easy. Added the crash: the server stops between any two steps, and the buyer comes back later. Nine of the fifteen break there (`shared/engine.ts`, `evidence/`).
+
+Two verdicts against the fifteen were unfair and were our fault. The simulated decline had no error code, and one rewrite treated reserving money as taking it. Fixed both, marked one answer as unclear, and added a second check that runs the six unedited Node routes on a real Postgres with no examiner involved. It agrees (`evidence/crash-originals.mjs`, `tests/evidence.test.ts`).
+
+Added the mechanic. A Mastra agent rewrites a failing checkout, and each version takes the five exams in a Daytona sandbox while the page updates live. In both of its first two runs on the live site, the first answer failed an exam and the second one passed all five. A second agent fits pasted code in any language to the exam. Convex features: Node actions, scheduled functions, realtime queries, indexes (`convex/mechanic.ts`, `convex/repairs.ts`, `src/FixPage.tsx`).

@@ -10,7 +10,7 @@ import { isSure, Results } from "./Results";
 function ago(time: number) {
   const minutes = Math.round((Date.now() - time) / 60_000);
   if (minutes < 2) return "The AI worked on it just now";
-  return `The AI worked on it ${minutes < 90 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`} ago`;
+  return `The AI worked on it ${minutes < 90 ? `${minutes} minutes` : `${minutes < 2880 ? `${Math.round(minutes / 60)} hours` : `${Math.round(minutes / 1440)} days`}`} ago`;
 }
 
 const failures = (report: Report) => report.scenarios.filter((s) => s.rule).length;
@@ -93,7 +93,7 @@ export function FixPage({ slug }: { slug: string }) {
               </li>
             )}
           </ol>
-          {!working && repair.sampleId && <p className="age">This is one of our samples. {ago(repair.createdAt)}, and everybody sees the same repair for a day.</p>}
+          {!working && repair.sampleId && <p className="age">This is one of our samples. {ago(repair.createdAt)}, and everybody sees the same repair.</p>}
           {!working && (
             <button className="button" onClick={() => navigator.clipboard.writeText(location.href).then(() => setCopied(true), () => {})}>
               {copied ? "Link copied" : "Copy the link"}

@@ -77,7 +77,7 @@ The same kind of agent also helps you get in. Paste a checkout in any language, 
 
 **It is not a load test.** A load test finds a race if the timing happens to line up. Here every database and payment call stops and waits for a scheduler, which decides whose call goes next. Trying every choice covers every ordering. In the crash exam, stopping the server is one more choice. It starts with the orderings that have the fewest interruptions, so the failure you see is the easiest one to follow.
 
-**It says when it didn't finish.** Long checkouts can have too many orderings. The search stops at 10,000 per exam, and the page then says "No failure yet" instead of "Holds".
+**It says when it didn't finish.** Long checkouts can have too many orderings. The search stops at 20,000 per exam, or sooner for a very long checkout, and the page then says "No failure yet" instead of "Holds".
 
 **It repeats.** The same code always gives the same report. Tests check that Convex and the sandbox program give the same report as the examiner. The browser runs that same file.
 
@@ -150,7 +150,7 @@ Use only what is listed here: no imports, no fetch, no types. Only use a transac
 - Each call runs on its own, as if on its own server, so a lock kept in a variable does not work here.
 - Database calls are treated as instant and transactions as fully isolated. Weaker isolation levels are not modelled.
 - The crash exam assumes that the buyer comes back and sends the same requestId. It does not test webhooks or clean-up jobs, which are another good way to survive a crash.
-- The mechanic runs on a free AI quota, so it can be busy. A repair of one of our samples is shared for a day.
+- The mechanic runs on a free AI quota, so it can be busy. A repair of one of our samples that worked is shared with everybody for two weeks.
 - Code that you give to the mechanic or the rewrite goes to the AI provider. Sending 100 buyers does not send it anywhere.
 - Pasted code and the examiner share one sandbox process, so someone could forge a verdict on their own code. It would only fool readers of that receipt, which shows the code.
 - Anyone with a receipt's link can see the code on it. Receipts are deleted after 30 days.

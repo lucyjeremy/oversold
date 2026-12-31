@@ -14,7 +14,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export const mechanicIsOn = () => Boolean(env.AI_API_KEY && env.AI_MODEL && env.DAYTONA_API_KEY);
 
-/** A repair of one of our samples that worked is shared for a day, because the free AI has a daily limit. */
+/** A repair of one of our samples that worked is shared for two weeks, because the free AI has a daily limit. */
 export const start = mutation({
   args: { source: v.string(), sampleId: v.optional(v.string()), again: v.optional(v.boolean()) },
   returns: v.string(),
@@ -28,9 +28,9 @@ export const start = mutation({
     if (sample && !again) {
       const latest = await ctx.db
         .query("repairs")
-        .withIndex("by_sampleId", (q) => q.eq("sampleId", sample).gt("_creationTime", Date.now() - DAY))
+        .withIndex("by_sampleId", (q) => q.eq("sampleId", sample).gt("_creationTime", Date.now() - 14 * DAY))
         .order("desc")
-        .take(10);
+        .take(20);
       const usable = latest.filter((r) => r.engine === ENGINE_VERSION && r.source === code);
       const fixed = usable.find((r) => r.status === "done" && r.attempts.at(-1)?.report?.passed);
       const busy = usable.find((r) => r.status === "waiting" || r.status === "running");

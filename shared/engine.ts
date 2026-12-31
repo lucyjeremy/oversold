@@ -8,9 +8,11 @@
 import { PRICE, SCENARIOS, SEAT, SEAT_KEY, type Call, type Scenario } from "./scenarios";
 import type { CrowdReport, Handler, Report, RuleId, ScenarioReport, Step } from "./types";
 
-export const ENGINE_VERSION = 4;
+export const ENGINE_VERSION = 5;
 export const CROWD_SIZE = 100;
-const MAX_ORDERINGS = 10_000;
+const MAX_ORDERINGS = 20_000;
+/** Steps in one exam, all orderings together. Keeps a very long checkout from running for minutes. */
+const MAX_WORK = 400_000;
 const MAX_ENDLESS = 60;
 /** Steps where more than one call could move. Waiting alone is cheap, so it has its own, higher limit. */
 const MAX_CHOICES = 120;
@@ -409,16 +411,18 @@ async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioRe
   let tried = 0;
   let broken = 0;
   let endless = 0;
+  let work = 0;
   let first: { prefix: number[]; rule: RuleId; finding: string } | null = null;
 
   // A checkout that never answers is slow to run and already has its verdict, so a sample is enough.
-  const more = () => tried < MAX_ORDERINGS && endless < MAX_ENDLESS;
+  const more = () => tried < MAX_ORDERINGS && work < MAX_WORK && endless < MAX_ENDLESS;
   for (let cost = 0; cost < queue.length && more(); cost++) {
     const level = queue[cost] ?? [];
     for (let at = 0; at < level.length && more(); at++) {
       const prefix = level[at];
       level[at] = [];
       const run = await runOrdering(handler, scenario, prefix, false);
+      work += run.choices.length;
       if (run.repeat) continue;
       tried++;
       if (run.rule) {
