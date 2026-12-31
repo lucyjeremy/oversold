@@ -50,7 +50,7 @@ What the samples get, with every possible ordering tried:
 | Partner | What it does here | Where to look |
 | --- | --- | --- |
 | [Convex](https://convex.dev) | Runs sample exams, stores receipts and updates open pages live. It is also a test subject: the live seat sells the same seat through an action with a gap, and through one mutation. Scheduled functions send the buyers, close exams that go silent, and clean up. Two components do real work: the rate limiter caps the cost of a busy day, and static hosting serves this site. | [`live.ts`](convex/live.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts), [`convex.config.ts`](convex/convex.config.ts) |
-| [Daytona](https://daytona.io) | Runs pasted code for shareable receipts. Each exam gets a new sandbox with no network, which is deleted afterwards. | [`sandbox.ts`](convex/sandbox.ts) |
+| [Daytona](https://daytona.io) | Runs pasted code for shareable receipts. Each exam gets a new sandbox with no network. It is deleted right after, or after two minutes if something goes wrong. | [`sandbox.ts`](convex/sandbox.ts) |
 | [Sentry](https://sentry.io) | Collects browser errors when a DSN is set. Reports leave out pasted code and receipt links. | [`reporting.ts`](src/reporting.ts) |
 
 ## How it fits together
@@ -74,7 +74,7 @@ curl -X POST --data-binary @checkout.js https://judicious-hummingbird-296.convex
 curl https://judicious-hummingbird-296.convex.site/api/exams/<slug>                               # returns the report
 ```
 
-This needs the sandbox to be connected. It is not connected on the live site yet, so for now pasted code is only checked in your own browser there.
+Your code runs in a Daytona sandbox. Most answers take a few seconds, and the hourly limit is shared by all visitors.
 
 ## The prompt
 

@@ -13,12 +13,12 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-31T12:27:44Z
-- **Last updated:** 2026-12-31T12:33:22Z
+- **Last updated:** 2026-12-31T13:13:01Z
 
 ## Partner evidence
 
 - **Convex:** runs sample exams, stores receipts, and hosts the live seat that is sold through a careless action and a careful mutation (`convex/schema.ts`, `convex/exams.ts`, `convex/live.ts`, `convex/crons.ts`)
-- **Daytona:** runs pasted code in a new sandbox with no network for each shareable receipt; off until a key is set (`convex/sandbox.ts`)
+- **Daytona:** runs pasted code in a new sandbox with no network for each shareable receipt (`convex/sandbox.ts`)
 - **Sentry:** browser error reports without pasted code or receipt links; off until a DSN is set (`src/reporting.ts`)
 
 ## Log
@@ -32,3 +32,6 @@ Checked on a local Convex backend: all four samples end to end, and the live sea
 
 ### 2026-12-31 - d6af951
 Put the site online with Convex static hosting and ran the same checks there. All four samples gave the same reports as on the local backend. The live seat sold 4, 4, 4 and 5 times through the careless path, and once each time through the mutation. The sandbox and Sentry are not connected on the live site yet.
+
+### 2026-12-31 - working tree
+Connected Daytona on the live site and moved to its v2 API. Pasted code now gets a receipt from a fresh sandbox. Checked live: a failing checkout, a passing one, a syntax error, an endless loop stopped at the time limit, and a request to the internet that was blocked. Sentry is not connected yet (`convex/sandbox.ts`).
