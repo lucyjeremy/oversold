@@ -20,6 +20,7 @@ export function BoxOffice() {
   const [tab, setTab] = useState<SampleId | "yours">(location.hash === YOURS_HASH ? "yours" : START);
   const [yours, setYours] = useState(loadDraft);
   const desk = useRef<HTMLElement>(null);
+  const rewriteJob = useRef(0);
   const tabNow = useRef(tab);
   tabNow.current = tab;
   const [copied, setCopied] = useState(false);
@@ -54,6 +55,9 @@ export function BoxOffice() {
   }
 
   function openCode(code: string) {
+    // A rewrite that is still running belongs to code that is no longer in the box.
+    rewriteJob.current++;
+    setFitting(false);
     setTab("yours");
     setFitted(null);
     setNotice(null);
@@ -82,21 +86,25 @@ export function BoxOffice() {
   }
 
   async function rewrite() {
+    const job = ++rewriteJob.current;
+    const dropped = () => job !== rewriteJob.current;
     setFitting(true);
     setNotice(null);
     try {
       const answer = await fit({ source: yours });
+      if (dropped()) return;
       if ("error" in answer) return setNotice(answer.error);
       setFitted({ before: yours, note: answer.note });
       edit(answer.code);
       // The visitor may be looking at a sample by now. Don't put this result under it.
       if (tabNow.current === "yours") run(answer.code);
     } catch (error) {
+      if (dropped()) return;
       if (error instanceof ConvexError) return setNotice(String(error.data));
       report(error, "fit");
       setNotice("The AI did not answer. Check your connection and try again.");
     } finally {
-      setFitting(false);
+      if (!dropped()) setFitting(false);
     }
   }
 

@@ -34,7 +34,10 @@ export const start = mutation({
       const usable = latest.filter((r) => r.engine === ENGINE_VERSION && r.source === code);
       const fixed = usable.find((r) => r.status === "done" && r.attempts.at(-1)?.report?.passed);
       const busy = usable.find((r) => r.status === "waiting" || r.status === "running");
-      if (fixed ?? busy) return (fixed ?? busy)!.slug;
+      // One that stayed broken is shared for an hour, so that a crowd doesn't use up the free AI.
+      const broken = usable.find((r) => r.status === "done" && r._creationTime > Date.now() - DAY / 24);
+      const shared = fixed ?? busy ?? broken;
+      if (shared) return shared.slug;
     }
     await take(ctx, "ai", MAX_TRIES);
     const slug = newSlug();

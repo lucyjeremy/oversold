@@ -45,6 +45,10 @@ export function Fifteen({ open }: { open: (code: string) => void }) {
           The six ordinary routes break the same way as they were written, on a real Postgres.{" "}
           <a href={`${REPO}/tree/main/evidence`}>Every question, answer and check</a>
         </p>
+        <p>
+          Can an AI repair one? Given the first ordinary route, it needed three tries. The second fixed the crash and gave a seat away for free.{" "}
+          <a href="/fix/3ku8k8h9ik4n">Watch what it wrote</a>
+        </p>
       </div>
       <div className="fifteen-groups">
         {GROUPS.map((g) => {

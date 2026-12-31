@@ -142,7 +142,13 @@ export function explain(report: Report, exam: ScenarioReport): { name: string; f
     const savedFirst = mine.slice(0, charged).some((t) => /^Writes|then writes/.test(t));
 
     if (exam.rule === "never-finished") {
-      return { name: rule.name, fix: "The server stopped while it held a lock, and nobody gives the lock back. Give it a time limit, so that others can take it over." };
+      return { name: rule.name, fix: "The server stopped while it held a lock, and nobody gives the lock back. Give it a time limit, and save a hold in Ana's name before you charge, so that nobody sells the seat after she has paid." };
+    }
+    if (exam.rule === "sold-twice" && exam.finding?.includes("Chloe")) {
+      return { name: rule.name, fix: "Ana was told yes, but the seat was never marked as sold, so the next buyer got it too. Set the seat to sold before you answer ok: true, also when you find an earlier payment." };
+    }
+    if (exam.rule === "seat-stuck" && !mine.some((t) => /^Writes seats|seats.*then writes/.test(t))) {
+      return { name: rule.name, fix: "The server stopped and left something behind that turns everybody away, such as a lock. Give it a time limit." };
     }
     if (exam.rule === "seat-stuck") {
       return { name: rule.name, fix: "The server stopped while the seat was on hold, and the hold never ends. Let the same requestId carry on with its own hold. A time limit works too, if you refund a payment whose hold was lost." };

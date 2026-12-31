@@ -81,6 +81,7 @@ button.try { cursor: pointer; }
 .dots { display: flex; gap: 6px; margin-top: auto; }
 .dots i { width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: 4px; background: var(--ok); }
 .dots i.bad { background: var(--void); }
+.dots i.open { background: linear-gradient(135deg, var(--ok) 50%, transparent 50%); }
 
 .results { margin-top: 28px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); }
 .exams { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 2px solid var(--ink); }

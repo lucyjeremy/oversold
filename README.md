@@ -69,6 +69,8 @@ Press **Let the AI try** under any failing checkout. A [Mastra](https://mastra.a
 
 The agent never decides whether it succeeded. It can say what it likes, but only the exams can turn a try green.
 
+[Here is a real run](https://judicious-hummingbird-296.convex.site/fix/3ku8k8h9ik4n), on the first of the six ordinary routes. The first answer saves Ana's money but locks the seat for good. The second fixes that, and gives a seat away for free. The third holds up. In our first four runs, three needed more than one try.
+
 The same kind of agent also helps you get in. Paste a checkout in any language, and it rewrites it to fit the exam, with orders to keep your mistakes. You see the rewrite before it is marked.
 
 ## Why you can trust the verdict

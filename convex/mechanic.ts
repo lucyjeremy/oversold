@@ -27,6 +27,8 @@ function agent(id: string, instructions: string) {
   return new Agent({ id, name: id, instructions, model: provider.chatModel(env.AI_MODEL ?? "") });
 }
 
+class CutOff extends Error {}
+
 async function ask(who: Agent, prompt: string) {
   const { text, finishReason } = await who.generate(prompt, {
     maxSteps: 1,
@@ -34,7 +36,8 @@ async function ask(who: Agent, prompt: string) {
     abortSignal: AbortSignal.timeout(90_000),
   });
   // A cut-off answer is not an answer. Marking it would blame the AI for our time limit.
-  if (!text.trim() || finishReason === "length" || (finishReason as string) === "aborted") {
+  if (finishReason === "length") throw new CutOff("The AI's answer was cut off before the end.");
+  if (!text.trim() || (finishReason as string) === "aborted") {
     throw new Error(`The AI gave no complete answer (${finishReason}).`);
   }
   return readAnswer(text);
@@ -59,7 +62,7 @@ export const repair = internalAction({
             room ??= await openExamRoom(env.DAYTONA_API_KEY, 420);
             return await room.examine(code);
           } catch (error) {
-            await room?.close();
+            await room?.close().catch(() => {});
             room = undefined;
             if (attempt === 2) throw error;
           }
@@ -83,9 +86,18 @@ export const repair = internalAction({
         execute: async ({ inputData: work }) => {
           waitingFor = "The AI";
           const slip = work.slip && `\n\nYour last answer could not be run, so start from the code above again. The problem was: ${work.slip}`;
-          const { code, note } = await ask(
+          const written = await ask(
             mechanic, `The checkout:\n\n\`\`\`js\n${work.code}\n\`\`\`\n\nWhat the examiner found:\n\n${work.problem}${slip}`,
-          );
+          ).catch((error: unknown) => {
+            if (error instanceof CutOff) return null;
+            throw error;
+          });
+          if (!written) {
+            const error = "This answer was cut off before the end.";
+            await ctx.runMutation(internal.repairs.addAttempt, { repairId, attempt: { code: "", note: null, error } });
+            return { ...work, slip: `${error} Write a shorter one.`, tries: work.tries + 1 };
+          }
+          const { code, note } = written;
           await ctx.runMutation(internal.repairs.setStage, { repairId, stage: "testing" });
           const answer = await mark(code, note);
           const tries = work.tries + 1;

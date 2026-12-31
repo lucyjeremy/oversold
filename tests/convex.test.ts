@@ -153,8 +153,14 @@ test("a sample's repair is shared, pasted code and a fresh start are not", async
   const mine = await t.mutation(api.repairs.start, { source: sampleSource("check-then-sell") });
   expect(mine).not.toBe(first);
   const row = await t.run((ctx) => ctx.db.query("repairs").withIndex("by_slug", (q) => q.eq("slug", first)).unique());
-  // A repair that ended badly must not be what everybody sees next.
-  await t.run((ctx) => ctx.db.patch("repairs", row!._id, { status: "done" }));
+  // One that stayed broken is shared for an hour, not for two weeks.
+  await t.run(async (ctx) => {
+    for (const r of await ctx.db.query("repairs").collect()) await ctx.db.patch("repairs", r._id, { status: "done" });
+  });
+  const again = await t.mutation(api.repairs.start, sample);
+  vi.advanceTimersByTime(61 * 60 * 1000);
+  const later = await t.mutation(api.repairs.start, sample);
+  expect(later).not.toBe(again);
   expect(row).toMatchObject({ source: sampleSource("check-then-sell"), sampleId: "check-then-sell" });
 });
 

@@ -57,13 +57,13 @@ export function FixPage({ slug }: { slug: string }) {
             {working
               ? attempts.length === 0 ? "Checking the original." : stage === "writing" ? "The AI is writing." : "The exam is running."
               : status === "failed" ? "The work stopped."
-              : fixed ? tries === 0 ? "Nothing to fix." : sure ? <>Fixed on <em className="good">try {tries}.</em></> : <>No failure yet on try {tries}.</>
+              : fixed ? tries === 0 ? "Nothing to fix." : sure ? <>Fixed on <em className="good">try {tries}.</em></> : <>Unbroken on try {tries}.</>
               : <>Still broken <em className="bad">after {tries}.</em></>}
           </h1>
           {status === "failed" && <p role="alert">{repair.error}</p>}
           {fixed && tries > 1 && <p>{tries === 2 ? "Its first answer failed as well." : `Its first ${tries - 1} answers failed as well.`} Each time it got the replay of what broke and tried again.</p>}
           {fixed && tries === 1 && <p>The AI got the replay of what went wrong, and its first answer {sure ? "held up in every exam" : "has not broken so far"}.</p>}
-          {fixed && !sure && tries > 0 && <p>One exam has more orderings than we try, so this is not a proof.</p>}
+          {fixed && !sure && tries > 0 && <p>At least one exam has more orderings than we try, so this is not a proof.</p>}
           {!working && !fixed && status === "done" && !ran && <p>None of its answers could be run. Pick a version to see why.</p>}
           {!working && !fixed && status === "done" && ran && <p>The AI saw the exact ordering each time and still left a gap. Pick a version to see which one.</p>}
 
@@ -72,12 +72,12 @@ export function FixPage({ slug }: { slug: string }) {
               const bad = a.report ? failures(a.report) : SCENARIOS.length;
               return (
                 <li key={i}>
-                  <button className={`try ${a.report?.passed ? "good" : "bad"}`} aria-pressed={i === at} onClick={() => setPicked(i)}>
+                  <button className={`try ${!a.report?.passed ? "bad" : isSure(a.report) ? "good" : ""}`} aria-pressed={i === at} onClick={() => setPicked(i)}>
                     <span>{i === 0 ? "The original" : `AI, try ${i}`}</span>
                     <strong>{a.report ? (a.report.passed ? (isSure(a.report) ? "Holds" : "No failure yet") : bad ? `Fails ${bad} of ${a.report.scenarios.length}` : "Fails the crowd") : "Did not run"}</strong>
                     <span>{a.error ?? a.note ?? (i === 0 ? "As it was pasted." : "")}</span>
                     {a.report && (
-                      <span className="dots" aria-hidden="true">{a.report.scenarios.map((s) => <i key={s.id} className={s.rule ? "bad" : ""} />)}</span>
+                      <span className="dots" aria-hidden="true">{a.report.scenarios.map((s) => <i key={s.id} className={s.rule ? "bad" : s.complete ? "" : "open"} />)}</span>
                     )}
                   </button>
                 </li>
@@ -93,7 +93,7 @@ export function FixPage({ slug }: { slug: string }) {
               </li>
             )}
           </ol>
-          {!working && repair.sampleId && <p className="age">This is one of our samples. {ago(repair.createdAt)}, and everybody sees the same repair.</p>}
+          {!working && repair.sampleId && <p className="age">This is one of our samples. {ago(repair.createdAt)}{fixed ? ", and everybody sees the same repair." : "."}</p>}
           {!working && (
             <button className="button" onClick={() => navigator.clipboard.writeText(location.href).then(() => setCopied(true), () => {})}>
               {copied ? "Link copied" : "Copy the link"}
@@ -113,7 +113,7 @@ export function FixPage({ slug }: { slug: string }) {
           </section>
         )}
         {shown?.report && <Results report={shown.report} />}
-        {!working && tries !== 0 && front?.mechanic && (
+        {!working && !(fixed && tries === 0) && front?.mechanic && (
           <AskMechanic source={repair.source} sampleId={repair.sampleId ?? undefined} again />
         )}
       </main>

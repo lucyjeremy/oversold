@@ -8,7 +8,7 @@
 import { PRICE, SCENARIOS, SEAT, SEAT_KEY, type Call, type Scenario } from "./scenarios";
 import type { CrowdReport, Handler, Report, RuleId, ScenarioReport, Step } from "./types";
 
-export const ENGINE_VERSION = 5;
+export const ENGINE_VERSION = 6;
 export const CROWD_SIZE = 100;
 const MAX_ORDERINGS = 20_000;
 /** Steps in one exam, all orderings together. Keeps a very long checkout from running for minutes. */
@@ -365,7 +365,12 @@ async function runOrdering(handler: Handler, scenario: Scenario, prefix: number[
     const others = scenario.others ?? [];
     if (chloeFirst) for (const call of others) if (finished) await arrive(call);
     if (finished && retry && !world.owners().includes(retry.buyer)) await arrive(retry);
-    if (!chloeFirst) for (const call of others) if (finished) await arrive(call);
+    // Ana may have cancelled and got her money back. Then the seat has to be on sale again.
+    if (!chloeFirst || world.owners().length === 0) {
+      for (const call of others) {
+        if (finished) await arrive(chloeFirst ? { ...call, requestId: `${call.requestId}-again` } : call);
+      }
+    }
   } else if (finished && retry && !world.owners().includes(retry.buyer)) await arrive(retry);
   return { world, choices, repeat, ...judge(world, scenario, finished) };
 }
@@ -459,8 +464,34 @@ async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioRe
     complete: !left,
     rule: first?.rule ?? null,
     finding: first?.finding ?? null,
-    steps: steps.filter((s) => !(idle && s.call === last)).slice(0, 60),
+    steps: shorten(steps.filter((s) => !(idle && s.call === last))),
   };
+}
+
+/** Folds "look, wait, look, wait" into one line, and keeps both ends of a replay that is still long. */
+function shorten(steps: Step[]): Step[] {
+  const kept: Step[] = [];
+  const looked = new Map<number, { step: Step; text: string; again: number }>();
+  const waits = new Map<number, Step>();
+  for (const step of steps) {
+    if (step.kind === "wait") {
+      waits.set(step.call, step);
+      continue;
+    }
+    const wait = waits.get(step.call);
+    const before = looked.get(step.call);
+    waits.delete(step.call);
+    if (wait && before?.text === step.text) {
+      before.again++;
+      before.step.text = `${before.text}. Waits and tries again${before.again > 1 ? `, ${before.again} times` : ""}`;
+      continue;
+    }
+    if (wait) kept.push(wait);
+    const copy = { ...step };
+    kept.push(copy);
+    looked.set(step.call, { step: copy, text: step.text, again: 0 });
+  }
+  return kept.length <= 60 ? kept : [...kept.slice(0, 30), ...kept.slice(-30)];
 }
 
 const NAMES = ["Ana", "Ben", "Chloe", "Dae", "Eli", "Fay", "Gus", "Hana", "Ivo", "Jun", "Kai", "Lena", "Milo", "Nora", "Omar", "Pia", "Quinn", "Ravi", "Sora", "Tess"];
