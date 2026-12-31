@@ -6,13 +6,13 @@
 
 Ask an AI for a checkout and you often get this: read the seat, see that it is free, charge the card, save the sale. It works every time you try it, because you are one person. Oversold sends 100 buyers at it, then tries the orders their clicks could land in, and shows you the shortest one that breaks it.
 
-No sign-up. The first exam runs as soon as the page opens.
+**[Try it live](https://judicious-hummingbird-296.convex.site)**. No sign-up. The first exam runs as soon as the page opens.
 
 Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io) and [Sentry](https://sentry.io). [Build log](hackathon.md).
 
 ## Try it in one minute
 
-1. Open the page. **Check, then sell** has already sold seat A1 14 times.
+1. Open [the page](https://judicious-hummingbird-296.convex.site). **Check, then sell** has already sold seat A1 14 times.
 2. Press **Play it back**. Ben buys the seat in the gap between Ana's read and her payment.
 3. Go through the next three tabs. Each one fixes the last bug and meets a new one, until **The one that holds**.
 4. Press **Open the sale**. This time it is a real database: 30 buyers, two ways of selling, live for everyone on the page.
@@ -70,11 +70,11 @@ The examiner in [`shared/engine.ts`](shared/engine.ts) is one file with no depen
 ## For coding agents
 
 ```bash
-curl -X POST --data-binary @checkout.js https://<site>/api/exams   # returns a slug
-curl https://<site>/api/exams/<slug>                               # returns the report
+curl -X POST --data-binary @checkout.js https://judicious-hummingbird-296.convex.site/api/exams   # returns a slug
+curl https://judicious-hummingbird-296.convex.site/api/exams/<slug>                               # returns the report
 ```
 
-This needs the sandbox to be connected.
+This needs the sandbox to be connected. It is not connected on the live site yet, so for now pasted code is only checked in your own browser there.
 
 ## The prompt
 

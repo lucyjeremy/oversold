@@ -3,17 +3,17 @@
 - **Project:** Oversold
 - **Event:** Build Break
 - **What it does:** Tests a checkout function for race conditions by trying the orders its database and payment calls could land in, then prints the ordering that breaks it.
-- **Live app:** not deployed
+- **Live app:** https://judicious-hummingbird-296.convex.site
 - **Repo:** https://github.com/lucyjeremy/oversold
 - **Frontend:** Convex static hosting
-- **Convex deployment:** not deployed
+- **Convex deployment:** https://judicious-hummingbird-296.convex.cloud
 - **Components:** @convex-dev/rate-limiter, @convex-dev/static-hosting
 - **Partner stack:** convex, daytona, sentry
 - **Convex features:** schema, indexes, realtime queries, mutations, actions, Node actions, scheduled functions, crons, HTTP actions, components, typed environment variables
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-31T12:27:44Z
-- **Last updated:** 2026-12-31T12:27:44Z
+- **Last updated:** 2026-12-31T12:33:22Z
 
 ## Partner evidence
 
@@ -29,3 +29,6 @@ Built the examiner. It parks every database and payment call, tries the possible
 Added receipts with a link, a live seat in the real database, rate limits, cleanup jobs and an HTTP endpoint for coding agents. Convex features: schema, indexes, queries, mutations, actions, scheduled functions, crons, HTTP actions (`convex/`).
 
 Checked on a local Convex backend: all four samples end to end, and the live seat, which sold 4 times through the careless path and once through the mutation in each of four rounds. The Daytona path has been tested only up to a refused key, where it closes the receipt with a clear message. It has not yet run an exam in a real sandbox.
+
+### 2026-12-31 - working tree
+Put the site online with Convex static hosting and ran the same checks there. All four samples gave the same reports as on the local backend. The live seat sold 4, 4, 4 and 5 times through the careless path, and once each time through the mutation. The sandbox and Sentry are not connected on the live site yet.
