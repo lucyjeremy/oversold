@@ -1,12 +1,18 @@
 import { useQuery } from "convex/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
+import { saveDraft, YOURS_HASH } from "./draft";
 import { SAMPLES } from "../shared/samples";
-import { Pile, Results, StillFails, times } from "./Results";
+import { isSure, Pile, Results, StillFails, times } from "./Results";
 
 export function ReceiptPage({ slug }: { slug: string }) {
   const exam = useQuery(api.exams.get, { slug });
   const [copied, setCopied] = useState<"no" | "yes" | "blocked">("no");
+
+  const soldFor = exam?.report?.crowd.winners.length;
+  useEffect(() => {
+    if (soldFor !== undefined) document.title = `One seat, ${soldFor ? `sold ${times(soldFor)}` : "never sold"} | Oversold`;
+  }, [soldFor]);
 
   if (exam === undefined) return <main className="lost"><h1>Finding your receipt...</h1></main>;
   if (exam === null) {
@@ -39,11 +45,11 @@ export function ReceiptPage({ slug }: { slug: string }) {
               <><h1 aria-live="polite">Printing...</h1><p>{exam.where === "daytona" ? "Your code is running in a sealed sandbox. This usually takes a few seconds." : "The exam is running on our server."}</p></>
             ) : (
               <>
-                <h1>One seat.<br />{sold === 0 ? "Never sold." : <>Sold <em className={report.passed ? "good" : sold === 1 ? "" : "bad"}>{times(sold)}.</em></>}</h1>
+                <h1>One seat.<br />{sold === 0 ? "Never sold." : <>Sold <em className={isSure(report) ? "good" : sold === 1 ? "" : "bad"}>{times(sold)}.</em></>}</h1>
                 <StillFails report={report} />
                 <dl className="receipt">
                   <div><dt>Checkout</dt><dd>{name}</dd></div>
-                  <div><dt>Verdict</dt><dd>{report.passed ? "Passed" : "Failed"}</dd></div>
+                  <div><dt>Verdict</dt><dd>{!report.passed ? "Failed" : isSure(report) ? "Passed" : "No failure found, not every ordering tried"}</dd></div>
                   <div><dt>Buyers sent</dt><dd>{report.crowd.buyers}</dd></div>
                   <div><dt>Buyers charged</dt><dd>{report.crowd.paid}</dd></div>
                   <div><dt>Money taken for one $80 seat</dt><dd>${report.crowd.taken.toLocaleString("en")}</dd></div>
@@ -52,6 +58,9 @@ export function ReceiptPage({ slug }: { slug: string }) {
                 </dl>
                 <button className="button" onClick={copy}>
                   {copied === "yes" ? "Link copied" : copied === "blocked" ? "Copy it from the address bar" : "Copy the link"}
+                </button>{" "}
+                <button className="button plain" onClick={() => { saveDraft(exam.source); location.assign(`/${YOURS_HASH}`); }}>
+                  Edit and test again
                 </button>
               </>
             )}

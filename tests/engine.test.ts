@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { compile } from "../shared/compile";
+import { explain } from "../shared/scenarios";
 import { runExam } from "../shared/engine";
 import { SANDBOX_PROGRAM } from "../shared/sandboxProgram.generated";
 import { SAMPLES, sampleHandler, sampleSource, type SampleId } from "../shared/samples";
@@ -11,12 +12,14 @@ import type { Report } from "../shared/types";
 
 const rules = (r: Report) => r.scenarios.map((s) => s.rule);
 
-describe("the four samples", () => {
+describe("the samples", () => {
   const expected: Record<SampleId, (string | null)[]> = {
-    "check-then-sell": ["sold-twice", "charged-twice", null],
-    "claim-then-charge": [null, "charged-twice", null],
-    "hold-and-hope": [null, null, "seat-stuck"],
-    "box-office": [null, null, null],
+    "check-then-sell": ["sold-twice", "charged-twice", null, null],
+    "claim-then-charge": [null, "charged-twice", null, "sold-twice"],
+    "hold-and-hope": [null, null, "seat-stuck", "seat-stuck"],
+    // Three exams called this one correct. The fourth is here because of it.
+    "nearly-right": [null, null, null, "sold-twice"],
+    "box-office": [null, null, null, null],
   };
   for (const { id } of SAMPLES) {
     test(id, async () => {
@@ -54,7 +57,7 @@ describe("ordering search", () => {
   });
 
   test("is repeatable", async () => {
-    const code = `async function buy({db,pay,buyer,seat,price}) { if (Math.random() > 0.5) await db.get("x"); await db.set("t", Date.now()); return {ok:false}; }`;
+    const code = `async function buy({db}) { if (Math.random() > 0.5) await db.get("x"); await db.set("t", Date.now()); return {ok:false, reason: crypto.randomUUID()}; }`;
     expect(await runExam(compile(code))).toEqual(await runExam(compile(code)));
   });
 });
@@ -73,10 +76,77 @@ describe("other ways to write it", () => {
           if (!won && (await db.get(key)).buyer !== buyer) return { ok: false };
         }
         try { await pay.charge({ amount: price, idempotencyKey: requestId }); }
-        catch { await db.set(key, { status: "free", buyer: null }); return { ok: false }; }
+        catch { await db.compareAndSet(key, { status: "held", buyer }, { status: "free", buyer: null }); return { ok: false }; }
         await db.set(key, { status: "sold", buyer });
         return { ok: true };
-      }`)).toEqual([null, null, null]);
+      }`)).toEqual([null, null, null, null]);
+  });
+
+  test("waiting for a lock, and a hold that runs out, both pass", async () => {
+    expect(await passes(`async function buy({ db, pay, buyer, seat, price, requestId }) {
+      const key = "seats/" + seat;
+      while (!(await db.compareAndSet("lock", null, { by: buyer }))) await new Promise((r) => setTimeout(r, 50));
+      try {
+        const row = await db.get(key);
+        if (row.status === "sold") return { ok: row.buyer === buyer };
+        await pay.charge({ amount: price, idempotencyKey: requestId });
+        await db.set(key, { status: "sold", buyer });
+        return { ok: true };
+      } catch { return { ok: false }; } finally { await db.set("lock", null); }
+    }`)).toEqual([null, null, null, null]);
+    expect(await passes(`async function buy({ db, pay, buyer, seat, price, requestId }) {
+      const key = "seats/" + seat;
+      const mine = await db.transaction(async (tx) => {
+        const row = await tx.get(key);
+        if (row.status === "sold") return row.buyer === buyer;
+        if (row.status === "held" && row.buyer !== buyer && row.until > Date.now()) return false;
+        await tx.set(key, { status: "held", buyer, until: Date.now() + 600000 });
+        return true;
+      });
+      if (!mine) return { ok: false };
+      await pay.charge({ amount: price, idempotencyKey: requestId });
+      await db.set(key, { status: "sold", buyer });
+      return { ok: true };
+    }`)).toEqual([null, null, null, null]);
+  });
+
+  test("a finally block that frees somebody else's seat is caught, with advice that fits", async () => {
+    const report = await runExam(compile(`async function buy({ db, pay, buyer, seat, price, requestId }) {
+      const key = "seats/" + seat; let done = false;
+      try {
+        const mine = await db.transaction(async (tx) => {
+          if ((await tx.get(key)).status !== "free") return false;
+          await tx.set(key, { status: "held", buyer }); return true;
+        });
+        if (!mine) return { ok: false };
+        await pay.charge({ amount: price, idempotencyKey: requestId });
+        await db.set(key, { status: "sold", buyer }); done = true;
+        return { ok: true };
+      } finally { if (!done) await db.set(key, { status: "free", buyer: null }); }
+    }`));
+    expect(report.scenarios[0].rule).toBe("sold-twice");
+    expect(explain(report, report.scenarios[0])!.fix).toContain("went back on sale");
+  });
+
+  test("using the test wrongly is an error, not a verdict", async () => {
+    const run = (code: string) => runExam(compile(code));
+    await expect(run(`async function buy({ pay, price }) { await pay.charge({ amount: price * 100 }); return { ok: true }; }`)).rejects.toThrow("amount 8000");
+    await expect(run(`async function buy({ db }) { return db.transaction(async () => { await db.get("a"); return { ok: true }; }); }`)).rejects.toThrow("use tx.get");
+  });
+
+  test("a crash and a checkout nobody can pass are explained as such", async () => {
+    const crash = await runExam(compile(`async function buy({ db }) { await db.query("seats"); }`));
+    expect(explain(crash, crash.scenarios[0])).toMatchObject({ name: "Your code stopped", fix: expect.stringContaining("db.query is not a function") });
+    const closed = await runExam(compile(`async function buy() { return { ok: false }; }`));
+    expect(explain(closed, closed.scenarios[0])!.name).toBe("Nobody could buy");
+  });
+
+  test("answers pasted straight from an agent work", async () => {
+    for (const code of [
+      "Here it is:\n```js\nexport default async function buy() { return { ok: false }; }\n```\nI kept the bugs.",
+      "async function buy() { return { ok: false }; }\nexport default buy;",
+      "const buy = async () => ({ ok: false });\nmodule.exports = { buy };",
+    ]) expect((await passes(code))[0]).toBe("seat-stuck");
   });
 
   test("giving seats away is caught", async () => {
@@ -119,8 +189,10 @@ describe("other ways to write it", () => {
 test("the bundled sandbox program gives the same report", async () => {
   const dir = mkdtempSync(join(tmpdir(), "oversold-"));
   writeFileSync(join(dir, "program.cjs"), SANDBOX_PROGRAM);
-  writeFileSync(join(dir, "checkout.js"), sampleSource("check-then-sell"));
-  const out = execFileSync("node", [join(dir, "program.cjs"), join(dir, "checkout.js")], { encoding: "utf8" });
-  expect(out.startsWith("OVERSOLD_REPORT ")).toBe(true);
-  expect(JSON.parse(out.slice(16)).report).toEqual(await runExam(sampleHandler("check-then-sell")));
+  for (const { id } of SAMPLES) {
+    writeFileSync(join(dir, "checkout.js"), sampleSource(id));
+    const out = execFileSync("node", [join(dir, "program.cjs"), join(dir, "checkout.js")], { encoding: "utf8" });
+    expect(out.startsWith("OVERSOLD_REPORT ")).toBe(true);
+    expect(JSON.parse(out.slice(16)).report).toEqual(await runExam(sampleHandler(id)));
+  }
 });

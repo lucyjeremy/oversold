@@ -51,4 +51,4 @@ export type Report = {
   crowd: CrowdReport;
 };
 
-export type ScenarioId = "last-seat" | "double-click" | "declined-card";
+export type ScenarioId = "last-seat" | "double-click" | "declined-card" | "declined-double-click";

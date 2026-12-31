@@ -3,5 +3,6 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 crons.interval("remove old live rounds", { hours: 1 }, internal.live.removeOld, {});
+crons.interval("close exams that never started", { minutes: 10 }, internal.exams.closeSilent, {});
 crons.interval("remove old receipts", { hours: 24 }, internal.exams.removeOld, {});
 export default crons;

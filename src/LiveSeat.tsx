@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { report } from "./reporting";
 import { times } from "./Results";
@@ -12,7 +12,15 @@ export function LiveSeat() {
   const start = useMutation(api.live.start);
   const [notice, setNotice] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const selling = !!round && round.careless.answered + round.careful.answered < round.buyers * 2;
+  // A buyer can get lost, for example in a deploy. Don't keep the doors shut for everybody after that.
+  const [late, setLate] = useState(false);
+  const roundId = round?.roundId;
+  useEffect(() => {
+    setLate(false);
+    const timer = setTimeout(() => setLate(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [roundId]);
+  const selling = !late && !!round && round.careless.answered + round.careful.answered < round.buyers * 2;
 
   async function go() {
     setStarting(true);

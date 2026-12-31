@@ -14,8 +14,13 @@ export async function buy({ db, pay, buyer, seat, price, requestId }) {
   try {
     await pay.charge({ amount: price, idempotencyKey: requestId });
   } catch {
-    // 3. No money, no seat. Put it back for the next buyer.
-    await db.set("seats/" + seat, { status: "free", buyer: null });
+    // 3. No money, no seat. Put it back, but only if it is still ours to give.
+    await db.transaction(async (tx) => {
+      const row = await tx.get("seats/" + seat);
+      if (row.status === "held" && row.buyer === buyer) {
+        await tx.set("seats/" + seat, { status: "free", buyer: null });
+      }
+    });
     return { ok: false, reason: "card declined" };
   }
 

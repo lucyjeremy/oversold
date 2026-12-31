@@ -1,13 +1,15 @@
 import { ConvexError, v } from "convex/values";
 import { MAX_SOURCE } from "../shared/compile";
 import { runExam } from "../shared/engine";
+import { SCENARIOS } from "../shared/scenarios";
+import type { Report } from "../shared/types";
 import { isSample, sampleHandler, sampleSource } from "../shared/samples";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   env, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx,
 } from "./_generated/server";
-import { limits } from "./lib/limits";
+import { take } from "./lib/limits";
 import { report } from "./lib/validators";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -62,13 +64,6 @@ async function createCustom(ctx: MutationCtx, source: string) {
   return slug;
 }
 
-async function take(ctx: MutationCtx, name: "sampleExam" | "sandboxExam") {
-  const { ok, retryAfter } = await limits.limit(ctx, name);
-  if (!ok) {
-    throw new ConvexError(`The box office is busy. Try again in ${Math.ceil((retryAfter ?? 1000) / 1000)} seconds.`);
-  }
-}
-
 export const runSample = internalAction({
   args: { examId: v.id("exams") },
   returns: v.null(),
@@ -105,6 +100,7 @@ export const finish = internalMutation({
   handler: async (ctx, { examId, report }) => {
     const exam = await ctx.db.get("exams", examId);
     if (exam?.status !== "running") return null;
+    if (!addsUp(report)) throw new Error("The report contradicts itself.");
     await ctx.db.patch("exams", examId, { status: "done", report, finishedAt: Date.now() });
 
     const add = {
@@ -124,6 +120,15 @@ export const finish = internalMutation({
     return null;
   },
 });
+
+/** A report from the sandbox was written next to untrusted code, so check that it holds together. */
+function addsUp(report: Report) {
+  const everyExam =
+    report.scenarios.length === SCENARIOS.length && report.scenarios.every((s, i) => s.id === SCENARIOS[i].id);
+  const passed =
+    report.scenarios.every((s) => s.rule === null) && report.crowd.winners.length === 1 && report.crowd.finished;
+  return everyExam && report.passed === passed;
+}
 
 export const fail = internalMutation({
   args: { examId: v.id("exams"), error: v.string() },
@@ -146,9 +151,25 @@ export const expire = internalMutation({
 
 async function stop(ctx: MutationCtx, examId: Id<"exams">, error: string) {
   const exam = await ctx.db.get("exams", examId);
-  if (exam?.status !== "running") return;
+  if (exam?.status !== "running" && exam?.status !== "waiting") return;
   await ctx.db.patch("exams", examId, { status: "failed", error, finishedAt: Date.now() });
 }
+
+/** For an exam whose job never started at all, so `expire` was never booked. */
+export const closeSilent = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const waiting = await ctx.db
+      .query("exams")
+      .withIndex("by_status_and_finishedAt", (q) => q.eq("status", "waiting"))
+      .take(100);
+    for (const exam of waiting) {
+      if (exam._creationTime < Date.now() - 10 * 60 * 1000) await stop(ctx, exam._id, "The exam never started. Try again.");
+    }
+    return null;
+  },
+});
 
 const publicExam = v.object({
   slug: v.string(),
@@ -182,7 +203,11 @@ export const getForApi = internalQuery({
 
 export const frontDoor = query({
   args: {},
-  returns: v.object({ exams: v.number(), failed: v.number(), extraSeats: v.number(), sandbox: v.boolean() }),
+  returns: v.object({ exams: v.number(), failed: v.number(), extraSeats: v.number(),
+    sandbox: v.boolean(),
+    /** Safe to publish: a Sentry DSN can only send reports. */
+    sentryDsn: v.union(v.string(), v.null()),
+  }),
   handler: async (ctx) => {
     const totals = await ctx.db.query("totals").first();
     return {
@@ -190,6 +215,7 @@ export const frontDoor = query({
       failed: totals?.failed ?? 0,
       extraSeats: totals?.extraSeats ?? 0,
       sandbox: Boolean(env.DAYTONA_API_KEY),
+      sentryDsn: env.SENTRY_DSN || null,
     };
   },
 });

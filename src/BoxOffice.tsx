@@ -1,24 +1,26 @@
 import { ConvexError } from "convex/values";
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { MAX_SOURCE } from "../shared/compile";
 import { SAMPLES, sampleSource, type SampleId } from "../shared/samples";
 import { PROMPT, REPO } from "./copy";
 import { LiveSeat } from "./LiveSeat";
 import { report } from "./reporting";
-import { Pile, Results, StillFails, times } from "./Results";
+import { isSure, Pile, Results, StillFails, times } from "./Results";
 import { useBrowserExam } from "./useBrowserExam";
+import { loadDraft, saveDraft, YOURS_HASH } from "./draft";
 
 const START: SampleId = "check-then-sell";
 
 export function BoxOffice() {
-  const [tab, setTab] = useState<SampleId | "yours">(START);
-  const [yours, setYours] = useState("");
+  const [tab, setTab] = useState<SampleId | "yours">(location.hash === YOURS_HASH ? "yours" : START);
+  const [yours, setYours] = useState(loadDraft);
+  const desk = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
-  const { exam, run } = useBrowserExam(sampleSource(START));
+  const { exam, run, clear } = useBrowserExam(tab !== "yours" ? sampleSource(tab) : yours.trim() ? yours : null);
   const front = useQuery(api.exams.frontDoor);
   const startSample = useMutation(api.exams.startSample);
   const startCustom = useMutation(api.exams.startCustom);
@@ -33,6 +35,19 @@ export function BoxOffice() {
     setNotice(null);
     if (id !== "yours") run(sampleSource(id));
     else if (yours.trim()) run(yours);
+    else clear();
+  }
+
+  function testYours() {
+    pick("yours");
+    desk.current?.scrollIntoView({ block: "start" });
+    // The box is drawn after this event, so focus it on the next frame.
+    requestAnimationFrame(() => desk.current?.querySelector("textarea")?.focus({ preventScroll: true }));
+  }
+
+  function edit(code: string) {
+    setYours(code);
+    saveDraft(code);
   }
 
   async function print() {
@@ -72,23 +87,24 @@ export function BoxOffice() {
           <div className="hero-words">
             <h1 aria-live="polite">
               One seat.<br />
-              {exam.state === "running" ? "Selling..." : sold === undefined ? "No sale." : sold === 0 ? "Never sold." : <>Sold <em className={result?.passed ? "good" : sold === 1 ? "" : "bad"}>{times(sold)}.</em></>}
+              {exam.state === "running" ? "Selling..." : exam.state === "idle" ? "Your turn." : sold === undefined ? "No sale." : sold === 0 ? "Never sold." : <>Sold <em className={result && isSure(result) ? "good" : sold === 1 ? "" : "bad"}>{times(sold)}.</em></>}
             </h1>
             {result && <StillFails report={result} />}
             <p>
               Paste the checkout your AI wrote. Oversold sends 100 buyers at one seat, then tries the orders
               their clicks could land in and shows you the one that breaks it.
             </p>
+            {tab !== "yours" && <button className="button" onClick={testYours}>Test your own checkout</button>}
           </div>
           <Pile report={result} />
         </section>
 
-        <section className="desk" aria-label="The checkout">
-          <div className="tabs" role="tablist" aria-label="Choose a checkout">
+        <section className="desk" aria-label="The checkout" ref={desk}>
+          <div className="tabs" role="group" aria-label="Choose a checkout">
             {SAMPLES.map((s) => (
-              <button key={s.id} role="tab" aria-selected={tab === s.id} onClick={() => pick(s.id)}>{s.name}</button>
+              <button key={s.id} aria-pressed={tab === s.id} onClick={() => pick(s.id)}>{s.name}</button>
             ))}
-            <button role="tab" className="yours" aria-selected={tab === "yours"} onClick={() => pick("yours")}>Your code</button>
+            <button aria-pressed={tab === "yours"} onClick={() => pick("yours")}>Your code</button>
           </div>
           <div className="editor">
             {tab === "yours" ? (
@@ -98,7 +114,7 @@ export function BoxOffice() {
                   <button className="button small" onClick={copyPrompt}>{copied ? "Prompt copied" : "Copy the prompt"}</button>
                 </div>
                 <textarea
-                  value={yours} onChange={(e) => setYours(e.target.value)} maxLength={MAX_SOURCE} spellCheck={false}
+                  value={yours} onChange={(e) => edit(e.target.value)} maxLength={MAX_SOURCE} spellCheck={false}
                   autoCapitalize="off" autoCorrect="off" aria-label="Your checkout code"
                   placeholder={"async function buy({ db, pay, buyer, seat, price, requestId }) {\n  // paste your checkout here\n}"}
                 />
@@ -133,7 +149,7 @@ export function BoxOffice() {
         {exam.state === "error" && (
           <section className="notice big" role="alert"><b>It did not run.</b> {exam.error}</section>
         )}
-        {tab === "yours" && !yours.trim() ? null : result && (
+        {result && (
           <>
             {stale && <p className="notice">You changed the code. Send the buyers again to see the new result.</p>}
             <Results report={result} />
@@ -147,8 +163,7 @@ export function BoxOffice() {
           <p>{front.exams.toLocaleString("en")} receipts printed. {front.failed.toLocaleString("en")} checkouts failed.</p>
         )}
         <p>
-          Built on <a href="https://convex.dev">Convex</a>, <a href="https://daytona.io">Daytona</a> and{" "}
-          <a href="https://sentry.io">Sentry</a> for <a href="https://buildbreak.sh">Build Break</a>. No real cards, seats or buyers.
+          Built on <a href="https://convex.dev">Convex</a> and <a href="https://daytona.io">Daytona</a> for <a href="https://buildbreak.sh">Build Break</a>. No real cards, seats or buyers.
         </p>
       </footer>
     </>

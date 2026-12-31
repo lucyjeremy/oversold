@@ -24,7 +24,9 @@ http.route({
       const { origin } = new URL(request.url);
       return json({ slug, status: `${origin}/api/exams/${slug}`, receipt: `${origin}/r/${slug}` }, 202);
     } catch (error) {
-      if (error instanceof ConvexError) return json({ error: error.data }, 400);
+      if (error instanceof ConvexError) {
+        return json({ error: error.data }, String(error.data).startsWith("The box office is busy") ? 429 : 400);
+      }
       throw error;
     }
   }),

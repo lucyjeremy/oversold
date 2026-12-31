@@ -4,10 +4,10 @@
  * Careless: an action reads the seat in one transaction and sells it in another.
  * Careful: one mutation does both. Convex reruns it if the seat changed, so it can only sell once.
  */
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import { limits } from "./lib/limits";
+import { take } from "./lib/limits";
 
 const BUYERS = 30;
 
@@ -15,8 +15,7 @@ export const start = mutation({
   args: {},
   returns: v.id("rounds"),
   handler: async (ctx) => {
-    const { ok, retryAfter } = await limits.limit(ctx, "liveRound");
-    if (!ok) throw new ConvexError(`The queue is full. Try again in ${Math.ceil((retryAfter ?? 1000) / 1000)} seconds.`);
+    await take(ctx, "liveRound");
     const roundId = await ctx.db.insert("rounds", { buyers: BUYERS, carelessSeatFree: true, carefulSeatFree: true });
     for (let buyer = 1; buyer <= BUYERS; buyer++) {
       await ctx.scheduler.runAfter(0, internal.live.buyCarelessly, { roundId, buyer });

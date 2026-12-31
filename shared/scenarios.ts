@@ -1,4 +1,4 @@
-import type { RuleId, ScenarioId } from "./types";
+import type { Report, RuleId, ScenarioId, ScenarioReport } from "./types";
 
 export const SEAT = "A1";
 export const SEAT_KEY = `seats/${SEAT}`;
@@ -11,7 +11,7 @@ export type Scenario = {
   title: string;
   question: string;
   calls: Call[];
-  /** Runs alone, after the others finish, unless this buyer already has the seat. */
+  /** Arrives an hour after the others finish, unless this buyer already has the seat. */
   retry?: Call;
 };
 
@@ -24,6 +24,7 @@ export const SCENARIOS: Scenario[] = [
       { buyer: "Ana", requestId: "ana-1" },
       { buyer: "Ben", requestId: "ben-1" },
     ],
+    retry: { buyer: "Chloe", requestId: "chloe-1" },
   },
   {
     id: "double-click",
@@ -44,6 +45,17 @@ export const SCENARIOS: Scenario[] = [
     ],
     retry: { buyer: "Ben", requestId: "ben-2" },
   },
+  {
+    id: "declined-double-click",
+    title: "The declined double click",
+    question: "Ana double-clicks with a card that is declined. If Ben buys the seat, does he keep it?",
+    calls: [
+      { buyer: "Ana", requestId: "ana-1", declines: true },
+      { buyer: "Ana", requestId: "ana-1", declines: true },
+      { buyer: "Ben", requestId: "ben-1" },
+    ],
+    retry: { buyer: "Chloe", requestId: "chloe-1" },
+  },
 ];
 
 export const RULES: Record<RuleId, { name: string; fix: string }> = {
@@ -61,14 +73,47 @@ export const RULES: Record<RuleId, { name: string; fix: string }> = {
   },
   "seat-not-paid": {
     name: "Seat given away",
-    fix: "Only answer ok: true after the charge has gone through.",
+    fix: "Only answer ok: true after the charge has gone through. If you refund a second click, check first whether this buyer already has the seat.",
   },
   "seat-stuck": {
     name: "Seat stuck",
-    fix: "When the charge fails, put the seat back to free before you answer.",
+    fix: "When the charge fails, put the seat back to free before you answer, but only if this buyer still holds it.",
   },
   "never-finished": {
     name: "Never finished",
     fix: "The checkout kept going without an answer. Look for a retry loop with no limit, or an await on something other than db and pay.",
   },
 };
+
+const CODE_ERROR = /is not (a function|defined|iterable)|Cannot (read|set|destructure|access)/;
+
+/** The same rule can break for different reasons, so match the advice to what the replay shows. */
+export function explain(report: Report, exam: ScenarioReport): { name: string; fix: string } | null {
+  if (!exam.rule) return null;
+  const rule = RULES[exam.rule];
+
+  const crash = exam.steps.find((s) => s.kind === "answer" && CODE_ERROR.test(s.text));
+  if (crash) {
+    const error = crash.text.replace(/^Told: no seat \((.*)\)$/, "$1");
+    return { name: "Your code stopped", fix: `It hit an error: ${error}. Use only the calls listed in the prompt.` };
+  }
+
+  const alone = report.scenarios.find((s) => s.id === "last-seat");
+  if (exam.rule === "seat-stuck" && alone?.rule === "seat-stuck" && alone.broken === alone.tried) {
+    return {
+      name: "Nobody could buy",
+      fix: `Your checkout turned everyone away. The seat is the row ${SEAT_KEY}, and it starts as { status: "free", buyer: null }. compareAndSet needs that whole row.`,
+    };
+  }
+
+  const scenario = SCENARIOS.find((s) => s.id === exam.id);
+  const late = scenario?.retry?.buyer;
+  const cameLate = late !== undefined && scenario!.calls.every((c) => c.buyer !== late);
+  if (exam.rule === "sold-twice" && cameLate && exam.finding?.includes(late)) {
+    return {
+      name: rule.name,
+      fix: "The seat went back on sale after somebody bought it. Before you set it to free, check that this buyer still holds it, and do both in one db.transaction.",
+    };
+  }
+  return rule;
+}

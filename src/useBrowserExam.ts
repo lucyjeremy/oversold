@@ -3,15 +3,16 @@ import type { Report } from "../shared/types";
 import ExamWorker from "./examWorker?worker";
 
 export type BrowserExam =
+  | { state: "idle" }
   | { state: "running" }
   | { state: "done"; report: Report; source: string }
   | { state: "error"; error: string };
 
-const TIME_LIMIT = 10_000;
+const TIME_LIMIT = 20_000;
 
 /** Runs the visitor's own code in a worker on their own machine, with a hard stop. */
-export function useBrowserExam(first: string) {
-  const [exam, setExam] = useState<BrowserExam>({ state: "running" });
+export function useBrowserExam(first: string | null) {
+  const [exam, setExam] = useState<BrowserExam>({ state: first === null ? "idle" : "running" });
   const stop = useRef(() => {});
 
   const run = useCallback((source: string) => {
@@ -23,7 +24,7 @@ export function useBrowserExam(first: string) {
       setExam(result);
     };
     const timer = setTimeout(
-      () => end({ state: "error", error: "This ran for 10 seconds without an answer. Look for a loop with no await in it." }),
+      () => end({ state: "error", error: "This ran for 20 seconds without an answer. Look for a loop with no await in it." }),
       TIME_LIMIT,
     );
     stop.current = () => {
@@ -36,11 +37,16 @@ export function useBrowserExam(first: string) {
     worker.postMessage(source);
   }, []);
 
-  useEffect(() => {
-    run(first);
-    return () => stop.current();
-    // Only the first sample runs by itself.
+  const clear = useCallback(() => {
+    stop.current();
+    setExam({ state: "idle" });
   }, []);
 
-  return { exam, run };
+  useEffect(() => {
+    if (first !== null) run(first);
+    return () => stop.current();
+    // Only the first checkout runs by itself.
+  }, []);
+
+  return { exam, run, clear };
 }

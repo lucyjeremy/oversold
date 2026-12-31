@@ -9,6 +9,8 @@ const app = defineApp({
   env: {
     // Without a key, samples still work and pasted code is checked in the visitor's browser only.
     DAYTONA_API_KEY: v.optional(v.string()),
+    // Turns on browser error reports. No rebuild needed, because the page asks for it.
+    SENTRY_DSN: v.optional(v.string()),
   },
 });
 app.use(rateLimiter);

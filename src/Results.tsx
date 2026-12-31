@@ -1,15 +1,22 @@
 import { useEffect, useState } from "react";
-import { RULES, SCENARIOS, SEAT } from "../shared/scenarios";
+import { explain, SCENARIOS, SEAT } from "../shared/scenarios";
 import type { Report, ScenarioReport } from "../shared/types";
 
 export const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 
+/** Passed, and with nothing left to try. */
+export const isSure = (report: Report) => report.passed && report.scenarios.every((s) => s.complete);
+
 /** Selling the seat once is not enough to pass, so say what else went wrong right away. */
 export function StillFails({ report }: { report: Report }) {
   const bad = report.scenarios.find((s) => s.rule);
-  if (report.crowd.winners.length !== 1 || !bad?.rule) return null;
+  const why = bad && explain(report, bad);
+  if (report.crowd.winners.length > 1 && !why) {
+    return <p className="still-fails">Only the crowd broke it. It takes more buyers than the exams below send.</p>;
+  }
+  if (report.crowd.winners.length !== 1 || !why) return null;
   const about = SCENARIOS.find((s) => s.id === bad.id)!;
-  return <p className="still-fails">It still fails. {about.title}: {RULES[bad.rule].name.toLowerCase()}.</p>;
+  return <p className="still-fails">It still fails. {about.title}: {why.name.toLowerCase()}.</p>;
 }
 
 /** Every ticket in the pile is one buyer who was really told "the seat is yours". */
@@ -17,7 +24,7 @@ export function Pile({ report }: { report: Report | null }) {
   const winners = report?.crowd.winners ?? [];
   const shown = winners.slice(0, 16);
   return (
-    <div className="pile" role="img" aria-label={report ? `${winners.length} tickets printed for seat ${SEAT}` : "Printing tickets"}>
+    <div className={`pile ${report && isSure(report) ? "sure" : ""}`} role="img" aria-label={report ? `${winners.length} tickets printed for seat ${SEAT}` : "No tickets yet"}>
       {shown.map((name, i) => {
         const fromTop = shown.length - 1 - i;
         const turn = shown.length === 1 ? -3 : ((i * 47) % 25) - 12;
@@ -48,7 +55,7 @@ function orderings(s: ScenarioReport) {
   if (s.broken) return `Breaks in ${s.broken} of ${s.tried.toLocaleString("en")} orderings${s.complete ? "" : " tried"}`;
   return s.complete
     ? `Holds in all ${s.tried.toLocaleString("en")} possible orderings`
-    : `No failure in the first ${s.tried.toLocaleString("en")} orderings. There are more.`;
+    : `No failure in the first ${s.tried.toLocaleString("en")} orderings. There are more`;
 }
 
 export function Results({ report }: { report: Report }) {
@@ -57,32 +64,33 @@ export function Results({ report }: { report: Report }) {
   useEffect(() => setOpen(firstBad), [report, firstBad]);
   const scenario = report.scenarios[open];
   const about = SCENARIOS.find((s) => s.id === scenario.id)!;
+  const why = explain(report, scenario);
 
   return (
     <section className="results" aria-label="Exam results">
-      <div className="exams" role="tablist" aria-label="Three exams">
+      <div className="exams" role="group" aria-label="Exams">
         {report.scenarios.map((s, i) => {
           const info = SCENARIOS.find((x) => x.id === s.id)!;
           return (
             <button
-              key={s.id} role="tab" id={`exam-${s.id}`} aria-selected={i === open} aria-controls="replay"
-              className={`exam ${s.rule ? "bad" : "good"}`} onClick={() => setOpen(i)}
+              key={s.id} aria-pressed={i === open}
+              className={`exam ${s.rule ? "bad" : s.complete ? "good" : ""}`} onClick={() => setOpen(i)}
             >
               <span className="exam-title">{info.title}</span>
-              <span className="exam-verdict">{s.rule ? RULES[s.rule].name : "Holds"}</span>
+              <span className="exam-verdict">{explain(report, s)?.name ?? (s.complete ? "Holds" : "No failure yet")}</span>
               <span className="exam-count">{orderings(s)}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="replay" id="replay" role="tabpanel" aria-labelledby={`exam-${scenario.id}`}>
+      <div className="replay">
         <div className="replay-words">
           <h2>{scenario.finding ?? about.question}</h2>
-          {scenario.rule ? (
-            <p><b>How to fix it.</b> {RULES[scenario.rule].fix}</p>
+          {why ? (
+            <p><b>How to fix it.</b> {why.fix}</p>
           ) : (
-            <p>{orderings(scenario)}. This is one of them.</p>
+            <p>{orderings(scenario)}. This is one that we tried.</p>
           )}
         </div>
         <Replay key={`${scenario.id}-${scenario.tried}-${scenario.finding}`} scenario={scenario} />
@@ -99,8 +107,9 @@ function Replay({ scenario }: { scenario: ScenarioReport }) {
   const lanes = calls.map((call) => {
     const who = steps.find((s) => s.call === call)!.who;
     const nth = calls.filter((c) => c < call && steps.find((s) => s.call === c)!.who === who).length;
-    if (scenario.id === "double-click") return `${who}, click ${nth + 1}`;
-    return nth ? `${who}, later` : who;
+    const clicks = SCENARIOS.find((s) => s.id === scenario.id)!.calls.filter((c) => c.buyer === who).length;
+    if (clicks > 1) return `${who}, click ${nth + 1}`;
+    return call >= SCENARIOS.find((s) => s.id === scenario.id)!.calls.length ? `${who}, later` : who;
   });
 
   useEffect(() => {
@@ -122,11 +131,11 @@ function Replay({ scenario }: { scenario: ScenarioReport }) {
         />
         <span>{at} / {steps.length}</span>
       </div>
-      <ol className="lanes" style={{ gridTemplateColumns: `repeat(${calls.length}, minmax(0, 1fr))` }}>
+      <ol className={`lanes ${calls.length > 2 ? "many" : ""}`} style={{ gridTemplateColumns: `repeat(${calls.length}, minmax(0, 1fr))` }}>
         {lanes.map((name, i) => <li className="lane-name" key={name} style={{ gridColumn: i + 1 }}>{name}</li>)}
         {steps.map((s, i) => (
           <li
-            key={i} className={`step ${s.kind} ${i < at ? "" : "later"} ${i === at - 1 && playing ? "now" : ""}`}
+            key={i} data-who={lanes[calls.indexOf(s.call)]} className={`step ${s.kind} ${i < at ? "" : "later"} ${i === at - 1 && playing ? "now" : ""}`}
             style={{ gridColumn: calls.indexOf(s.call) + 1, gridRow: i + 2 }}
           >
             {s.text}

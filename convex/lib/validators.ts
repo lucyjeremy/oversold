@@ -27,7 +27,9 @@ export const report = v.object({
   passed: v.boolean(),
   scenarios: v.array(
     v.object({
-      id: v.union(v.literal("last-seat"), v.literal("double-click"), v.literal("declined-card")),
+      id: v.union(
+        v.literal("last-seat"), v.literal("double-click"), v.literal("declined-card"), v.literal("declined-double-click"),
+      ),
       tried: v.number(),
       broken: v.number(),
       complete: v.boolean(),

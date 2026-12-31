@@ -27,6 +27,7 @@ test("a sample exam runs, is saved and is counted once", async () => {
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   const exam = await t.query(api.exams.get, { slug });
   expect(exam).toMatchObject({ status: "done", where: "convex", report: { passed: false } });
+  expect(exam!.report).toEqual(await runExam(sampleHandler("check-then-sell")));
   const sold = exam!.report!.crowd.winners.length;
   expect(await t.query(api.exams.frontDoor, {})).toMatchObject({ exams: 1, failed: 1, extraSeats: sold - 1 });
 });
@@ -66,6 +67,34 @@ test("a report with the wrong shape is refused", async () => {
   await expect(t.mutation(internal.exams.finish, { examId, report: forged })).rejects.toThrow();
 });
 
+test("a report that contradicts itself is refused", async () => {
+  const t = setup();
+  const examId = await t.run((ctx) =>
+    ctx.db.insert("exams", { slug: "s", sampleId: null, source: "x", where: "daytona", status: "running" }));
+  const honest = await runExam(sampleHandler("check-then-sell"));
+  await expect(t.mutation(internal.exams.finish, { examId, report: { ...honest, passed: true } })).rejects.toThrow("contradicts");
+  await expect(t.mutation(internal.exams.finish, { examId, report: { ...honest, scenarios: [] } })).rejects.toThrow("contradicts");
+});
+
+test("an exam that never starts is closed", async () => {
+  const t = setup();
+  await t.run((ctx) => ctx.db.insert("exams", { slug: "s", sampleId: null, source: "x", where: "daytona", status: "waiting" }));
+  await t.mutation(internal.exams.closeSilent, {});
+  expect((await t.query(api.exams.get, { slug: "s" }))!.status).toBe("waiting");
+  vi.advanceTimersByTime(11 * 60 * 1000);
+  await t.mutation(internal.exams.closeSilent, {});
+  expect((await t.query(api.exams.get, { slug: "s" }))!.status).toBe("failed");
+});
+
+test("one visitor can't lock out another", async () => {
+  const t = setup();
+  const greedy = t.withRequestMetadata({ ip: "203.0.113.7", userAgent: "test" });
+  const other = t.withRequestMetadata({ ip: "198.51.100.20", userAgent: "test" });
+  for (let i = 0; i < 5; i++) await greedy.mutation(api.live.start, {});
+  await expect(greedy.mutation(api.live.start, {})).rejects.toThrow("busy");
+  await other.mutation(api.live.start, {});
+});
+
 test("pasted code is refused without a sandbox, and never runs in Convex", async () => {
   const t = setup();
   await expect(t.mutation(api.exams.startCustom, { source: "async function buy(){}" })).rejects.toThrow("sandbox is not connected");
@@ -76,7 +105,7 @@ test("pasted code is refused without a sandbox, and never runs in Convex", async
 test("the rate limit stops a flood", async () => {
   const t = setup();
   for (let i = 0; i < 10; i++) await t.mutation(api.live.start, {});
-  await expect(t.mutation(api.live.start, {})).rejects.toThrow("queue is full");
+  await expect(t.mutation(api.live.start, {})).rejects.toThrow("busy");
 });
 
 test("the careful path sells the live seat exactly once", async () => {

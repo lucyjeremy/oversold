@@ -10,7 +10,7 @@ import { env, internalAction } from "./_generated/server";
 
 const MARK = "OVERSOLD_REPORT ";
 const MAX_OUTPUT = 200_000;
-const RUN_SECONDS = 45;
+const RUN_SECONDS = 20;
 const IMAGE = "oversold-node";
 
 /** No network, and gone after two minutes even if this action dies before it can delete it. */
@@ -63,7 +63,7 @@ export const run = internalAction({
         // `finish` checks every field again, because this text came from beside untrusted code.
         await ctx.runMutation(internal.exams.finish, { examId, report: answer.report });
       } else {
-        await fail(`Your code could not start: ${String(answer.error).slice(0, 200)}`);
+        await fail(`Your checkout could not be tested. ${String(answer.error).slice(0, 200)}`);
       }
     } catch (error) {
       console.error("sandbox exam failed", error);
