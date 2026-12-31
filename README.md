@@ -2,11 +2,11 @@
 
 **We asked an AI for 15 checkouts. All 15 survived two buyers at once. Then we stopped the server halfway through a payment, and 9 of them lost the money or the seat.**
 
-![Five checkouts take the exam. The first sells one seat 14 times. The next three each fail in a different way. The last one passes.](docs/demo.gif)
+![One seat is sold 14 times. Then fifteen AI checkouts are marked, and nine turn red. In one of them Ana pays, the server stops, and Ben gets her seat. An AI repairs it: the first try locks the seat, the second gives a seat away, the third holds up.](docs/demo.gif)
 
 A checkout works every time you try it, because you are one person and your server stays up. Oversold sends 100 buyers at one seat, tries the orders their clicks could land in, stops the server between any two steps, and shows you the simplest way it breaks. Then an AI gets three tries to fix it, and the same exams mark every try.
 
-**[Try it live](https://judicious-hummingbird-296.convex.site)**. No sign-up. The first exam runs as soon as the page opens.
+**[Try it live](https://judicious-hummingbird-296.convex.site)**. No sign-up. The first exam runs as soon as the page opens. **[Watch the demo](docs/oversold-demo.mp4)** (82 seconds, with sound).
 
 Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io), [Mastra](https://mastra.ai) and [Sentry](https://sentry.io). [Build log](hackathon.md).
 
@@ -180,4 +180,4 @@ To put it online, run `npm run deploy`.
 
 ## License
 
-[MIT](LICENSE). The Build Break skill in `.claude/skills/buildbreak` belongs to its authors and has its own MIT license.
+The voice in the demo video was made with [ElevenLabs](https://elevenlabs.io). [MIT](LICENSE). The Build Break skill in `.claude/skills/buildbreak` belongs to its authors and has its own MIT license.

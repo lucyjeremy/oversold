@@ -61,7 +61,7 @@ export function FixPage({ slug }: { slug: string }) {
               : <>Still broken <em className="bad">after {tries}.</em></>}
           </h1>
           {status === "failed" && <p role="alert">{repair.error}</p>}
-          {fixed && tries > 1 && <p>{tries === 2 ? "Its first answer failed as well." : `Its first ${tries - 1} answers failed as well.`} Each time it got the replay of what broke and tried again.</p>}
+          {fixed && tries > 1 && <p>{tries === 2 ? "Its first answer failed as well." : "Its first two answers failed as well."} Each time it got the replay of what broke and tried again.</p>}
           {fixed && tries === 1 && <p>The AI got the replay of what went wrong, and its first answer {sure ? "held up in every exam" : "has not broken so far"}.</p>}
           {fixed && !sure && tries > 0 && <p>At least one exam has more orderings than we try, so this is not a proof.</p>}
           {!working && !fixed && status === "done" && !ran && <p>None of its answers could be run. Pick a version to see why.</p>}

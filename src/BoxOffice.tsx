@@ -231,7 +231,7 @@ export function BoxOffice() {
           <p>{front.exams.toLocaleString("en")} receipts printed. {front.failed.toLocaleString("en")} checkouts failed.</p>
         )}
         <p>
-          Built on <a href="https://convex.dev">Convex</a> and <a href="https://daytona.io">Daytona</a> for <a href="https://buildbreak.sh">Build Break</a>. No real cards, seats or buyers.
+          Built on <a href="https://convex.dev">Convex</a>, <a href="https://daytona.io">Daytona</a> and <a href="https://mastra.ai">Mastra</a> for <a href="https://buildbreak.sh">Build Break</a>. No real cards, seats or buyers.
         </p>
       </footer>
     </>
