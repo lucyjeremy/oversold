@@ -22,7 +22,7 @@ One answer, `blocks-large-production`, fails the exam and is not counted. Its `u
 
 ## Our own answer
 
-`node evidence/attack-our-answer.mjs` runs our model answer through every situation with two or three clicks, 312 in all, and every ordering of each. It takes about fifteen seconds.
+`node evidence/our-answer.mjs` runs our model answer through every situation with two or three clicks, 312 in all, and every ordering of each. It takes about fifteen seconds.
 
 ## The repairs
 

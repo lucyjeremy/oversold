@@ -35,7 +35,7 @@ A load test finds a race if the timing happens to line up. Here every database a
 | The same 15, if the buyer never comes back | 15 of 15 break, and so does our own answer | `node evidence/never-returns.mjs` |
 | The 6 ordinary routes as they were written, on Postgres (PGlite), without our examiner | 6 of 6 break | `node evidence/crash-originals.mjs` |
 | Pull the plug, all three moments, and a payment that never works | The workflow charges once or gives the seat back | `npm test` |
-| Our own answer, every situation with 2 or 3 clicks | 0 of 312 break it, in 280,128 orderings | `node evidence/attack-our-answer.mjs` |
+| Our own answer, every situation with 2 or 3 clicks | 0 of 312 break it, in 280,128 orderings | `node evidence/our-answer.mjs` |
 | An AI repairing the 9 broken ones, three tries each | 5 repaired, and 7 first answers failed | `evidence/repairs.json`, `npm test` |
 | Verdicts, ordering counts, Convex functions, sandbox program | 67 tests | `npm test` |
 
@@ -96,7 +96,7 @@ Recording the new demo showed a bug that visitors would hit as well: after openi
 ### 2026-12-31 - 975848d
 Three independent reviews tried to break the new version, and all three were right about something.
 
-- The model answer was wrong again, when one of two clicks is declined. Fixed it by giving each hold one request and one payment. A new script attacks it with all 312 situations of two or three clicks (`shared/samples/box-office.js`, `evidence/attack-our-answer.mjs`).
+- The model answer was wrong again, when one of two clicks is declined. Fixed it by giving each hold one request and one payment. A new script attacks it with all 312 situations of two or three clicks (`shared/samples/box-office.js`, `evidence/our-answer.mjs`).
 - In **Pull the plug**, Ana's refusal was a fixed line. Now her second try runs the same function again. The workflow had no way out when the payment never works, and would have locked the seat like the checkouts we criticise. Now it gives the seat back (`convex/plug.ts`).
 - Three green tiles said "Holds" although the search had not finished. They say "No failure yet" now. The crash replay always shows the stop (`shared/engine.ts`, `src/Fifteen.tsx`).
 - The live sale ran about eight buyers at a time, because each was its own scheduled job. Thirty at once sell the seat up to 30 times through the careless path, and still once through the mutation (`convex/live.ts`).

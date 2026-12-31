@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { crashEverywhere, originals } from "../evidence/crash-originals.mjs";
 import { neverReturns } from "../evidence/never-returns.mjs";
-import { attack, situations } from "../evidence/attack-our-answer.mjs";
+import { attack, situations } from "../evidence/our-answer.mjs";
 import evidence from "../evidence/ai-checkouts.json";
 import repairs from "../evidence/repairs.json";
 import { compile } from "../shared/compile";

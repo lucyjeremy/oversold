@@ -4,7 +4,7 @@
  * Ana with one or two requests, Ben, cards that work or are declined, with and without a crash, and a
  * late buyer after all of it. Every ordering of every situation is run.
  *
- * node evidence/attack-our-answer.mjs
+ * node evidence/our-answer.mjs
  */
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";

@@ -85,7 +85,7 @@ What the samples get, with every way the steps can go tried:
 
 **Our own answer was wrong three times.** First we showed **Nearly right** as the correct code. A review found that it can sell a seat that somebody has already paid for. The next answer charged Ana again if she reloaded the page after the sale. The one after that broke if one of two clicks was declined. Each time the exams did not have the situation, and each time we added it.
 
-Then we stopped guessing. [`evidence/attack-our-answer.mjs`](evidence/attack-our-answer.mjs) makes every situation with two or three clicks: one or two requests from Ana, Ben, cards that work or fail, with and without a crash. That is 312 situations and 280,128 orderings. It broke our third answer as well as the first two. **The one that holds** holds in all of them, and a test runs this on every push.
+Then we stopped guessing. [`evidence/our-answer.mjs`](evidence/our-answer.mjs) makes every situation with two or three clicks: one or two requests from Ana, Ben, cards that work or fail, with and without a crash. That is 312 situations and 280,128 orderings. It broke our third answer as well as the first two. **The one that holds** holds in all of them, and a test runs this on every push.
 
 ## The mechanic
 
