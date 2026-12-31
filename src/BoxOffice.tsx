@@ -25,6 +25,8 @@ export function BoxOffice() {
   const [tile, setTile] = useState<{ id: string; name: string } | null>(null);
   const [play, setPlay] = useState(0);
   const landing = useRef(false);
+  /** What the visitor had in the box before a tile was opened. */
+  const mine = useRef("");
   const rewriteJob = useRef(0);
   const tabNow = useRef(tab);
   tabNow.current = tab;
@@ -46,8 +48,15 @@ export function BoxOffice() {
   function pick(id: SampleId | "yours") {
     setTab(id);
     setNotice(null);
-    if (id !== "yours") run(sampleSource(id));
-    else if (yours.trim()) run(yours);
+    if (id !== "yours") return run(sampleSource(id));
+    // The box may still hold the code of a tile. Give visitors back what was theirs.
+    const code = tile ? mine.current : yours;
+    if (tile) {
+      setTile(null);
+      setFitted(null);
+      setYours(code);
+    }
+    if (code.trim()) run(code);
     else clear();
   }
 
@@ -76,7 +85,8 @@ export function BoxOffice() {
     setTab("yours");
     setFitted(null);
     setNotice(null);
-    edit(code);
+    if (!tile) mine.current = yours;
+    setYours(code);
     setTile({ id, name });
     landing.current = true;
     run(code);

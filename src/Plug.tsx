@@ -130,7 +130,7 @@ export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => voi
         </div>
         <p className="fine">
           {local ? why : "The database is real. The card is not. The stop is an error that we throw at that moment."}
-          {totals && totals.pulled > 0 && ` ${totals.pulled.toLocaleString("en")} plugs pulled so far. Ana lost her money ${totals.lost.toLocaleString("en")} times.`}
+          {totals && totals.pulled > 0 && ` Plugs pulled so far: ${totals.pulled.toLocaleString("en")}. Purchases where Ana lost her money: ${totals.lost.toLocaleString("en")}.`}
         </p>
       </div>
     </section>
