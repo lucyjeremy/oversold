@@ -4,17 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { EVIDENCE } from "../shared/evidence.generated";
-import { act, ending, newLane, rehearsal, STOPS, type Lane } from "../shared/plug";
+import { act, ending, newLane, PLUG_KEY, rehearsal, STOPS, type Lane, type What } from "../shared/plug";
+import { PLUG_CODE } from "../shared/plugCode.generated";
+import { REPO, WORKFLOW_PROMPT } from "./copy";
 
 /** The two moments that hurt last longer, so that most people hit one. */
-const LINGER = [700, 1700, 1700, 700];
+const LINGER = [900, 1700, 1700];
 /** How long nothing may happen before the page stops waiting for the database. */
 const PATIENCE = 7000;
 const STEPS = ["Ana presses Buy", "Card charged", "Sale saved", "Ana is told"];
-const lostMoney = EVIDENCE.filter((e) => !e.unclear && e.failed.some((f) => f.rule === "charged-no-seat")).length;
+const broke = EVIDENCE.filter((e) => e.failed.length > 0 && !e.unclear).length;
+
 type Pair = { plain: Lane; durable: Lane };
 const fresh = (): Pair => ({ plain: newLane(), durable: newLane() });
-const isOver = (p: Pair) => p.plain.over && p.durable.anaTold === true;
+const isOver = (p: Pair) => p.plain.over && p.durable.over;
 
 /** The first thing on the page: stop two real purchases at the moment you choose. */
 export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => void }) {
@@ -45,11 +48,12 @@ export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => voi
     const pair = fresh();
     setWhy(reason);
     setLocal(pair);
+    const next = (lane: Lane, what: What | undefined, key: string | null) => (what ? act(lane, what, key).lane : lane);
     let i = 0;
     const timer = setInterval(() => {
       if (mine !== round.current || i >= Math.max(steps.plain.length, steps.flow.length)) return clearInterval(timer);
-      if (steps.plain[i]) pair.plain = act(pair.plain, steps.plain[i]);
-      if (steps.flow[i]) pair.durable = act(pair.durable, steps.flow[i]);
+      pair.plain = next(pair.plain, steps.plain[i], null);
+      pair.durable = next(pair.durable, steps.flow[i], PLUG_KEY);
       i++;
       setLocal({ ...pair });
     }, 550);
@@ -63,12 +67,16 @@ export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => voi
     return () => clearTimeout(timer);
   }, [pulled, over, local, lines]);
 
+  // On a phone the two purchases are below the button, and their endings are at the bottom.
+  useEffect(() => {
+    if (pulled === null || innerWidth >= 900) return;
+    sides.current?.scrollIntoView({ block: over ? "end" : "nearest", behavior: "smooth" });
+  }, [pulled, over]);
+
   async function go(stop: number) {
     const mine = ++round.current;
     setPulled(stop);
     setMoment(stop);
-    // On a phone the two purchases are below the button.
-    requestAnimationFrame(() => sides.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     setIds(null);
     setLocal(null);
     setWhy("");
@@ -93,11 +101,11 @@ export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => voi
       <div className="plug-words">
         <h1><span>Ana paid $80.</span> <em className="bad">Ben got her seat.</em></h1>
         <p>
-          {lostMoney} of the {EVIDENCE.length} AI checkouts we tested do this when the server stops at the wrong moment.
-          Pick the moment yourself.
+          Oversold crash-tests the checkout your AI wrote. We tried it on {EVIDENCE.length} from Claude Code,
+          and {broke} broke when the server stopped at the wrong moment. Pick the moment yourself.
         </p>
         <div className="plug-more">
-          <button className="button plain" onClick={onNine}>See the nine that broke</button>
+          <button className="button plain" onClick={onNine}>See the ones that broke</button>
           <button className="button plain" onClick={onMine}>Test your own checkout</button>
         </div>
       </div>
@@ -107,10 +115,12 @@ export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => voi
           {STEPS.map((name, i) => (
             <li key={name} className={`${i < moment ? "done" : ""} ${i === moment - 1 ? "at" : ""}`}>
               <span>{name}</span>
-              <button
-                onClick={() => go(i + 1)} disabled={pulled !== null && !over}
-                aria-label={`Stop the server: ${STOPS[i].name}`} title={`Stop here: ${STOPS[i].name}`}
-              />
+              {STOPS[i] && (
+                <button
+                  onClick={() => go(i + 1)} disabled={pulled !== null && !over}
+                  aria-label={`Stop the server: ${STOPS[i].name}`} title={`Stop here: ${STOPS[i].name}`}
+                />
+              )}
             </li>
           ))}
         </ol>
@@ -125,19 +135,20 @@ export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => voi
           <p aria-live="polite">{pulled === null ? "Ana is buying. Right now: " : "Stopped here: "}<b>{STOPS[moment - 1].name}</b></p>
         </div>
         <div className="sides" ref={sides}>
-          <Side title="Charge, then save" note="How two of the fifteen AI checkouts do it" lane={shown.plain} over={shown.plain.over} idle={pulled === null} />
-          <Side title="A Convex workflow" note="Holds the seat, and carries on after the stop" lane={shown.durable} over={shown.durable.anaTold === true} idle={pulled === null} />
+          <Side title="A plain action" note="Checks the seat, charges, saves" lane={shown.plain} idle={pulled === null} />
+          <Side title="A Convex workflow" note="Holds the seat, and carries on after the stop" lane={shown.durable} idle={pulled === null} />
         </div>
         <p className="fine">
           {local ? why : "The database is real. The card is not. The stop is an error that we throw at that moment."}
           {totals && totals.pulled > 0 && ` Plugs pulled so far: ${totals.pulled.toLocaleString("en")}. Purchases where Ana lost her money: ${totals.lost.toLocaleString("en")}.`}
         </p>
       </div>
+      {over && <Code stop={pulled!} />}
     </section>
   );
 }
 
-function Side({ title, note, lane, over, idle }: { title: string; note: string; lane: Lane; over: boolean; idle: boolean }) {
+function Side({ title, note, lane, idle }: { title: string; note: string; lane: Lane; idle: boolean }) {
   const end = ending(lane);
   return (
     <div className="side">
@@ -147,7 +158,35 @@ function Side({ title, note, lane, over, idle }: { title: string; note: string; 
         {lane.log.map((l, i) => <li key={i} className={l.tone}>{l.text}</li>)}
         {idle && <li className="wait">Waiting for you</li>}
       </ol>
-      {over && <strong className={end.tone}>{end.text}</strong>}
+      {lane.over && <strong className={end.tone}>{end.text}</strong>}
+    </div>
+  );
+}
+
+/** The functions that just ran, word for word, with the line where the server stopped. */
+function Code({ stop }: { stop: number }) {
+  const [copied, setCopied] = useState(false);
+  const cut = { plain: `stop === ${stop})`, durable: stop === 3 ? "internal.plug.tell," : "internal.plug.charge," };
+  return (
+    <div className="ran">
+      <div className="ran-head">
+        <h2>The code that just ran</h2>
+        <button className="button small" onClick={() => navigator.clipboard.writeText(WORKFLOW_PROMPT).then(() => setCopied(true), () => {})}>
+          {copied ? "Copied" : "Copy the workflow for your agent"}
+        </button>
+        <a href={`${REPO}/blob/main/convex/plug.ts`}>The whole file</a>
+      </div>
+      <div className="ran-sides">
+        {(["plain", "durable"] as const).map((side) => (
+          <pre key={side} tabIndex={0} aria-label={side === "plain" ? "The plain action" : "The Convex workflow"}>
+            <code>
+              {PLUG_CODE[side].split("\n").map((line, i) => (
+                <span key={i} className={line.includes(cut[side]) ? "cut-here" : undefined}>{line}{"\n"}</span>
+              ))}
+            </code>
+          </pre>
+        ))}
+      </div>
     </div>
   );
 }

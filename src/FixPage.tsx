@@ -1,7 +1,8 @@
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
-import type { Report, RuleId } from "../shared/types";
+import { explain } from "../shared/scenarios";
+import type { Report } from "../shared/types";
 import { AskMechanic } from "./AskMechanic";
 import { saveDraft, YOURS_HASH } from "./draft";
 import { isSure, Results } from "./Results";
@@ -12,26 +13,17 @@ function ago(time: number) {
   return `The AI worked on it ${minutes < 90 ? `${minutes} minutes` : `${minutes < 2880 ? `${Math.round(minutes / 60)} hours` : `${Math.round(minutes / 1440)} days`}`} ago`;
 }
 
-const SHORT: Record<RuleId, string> = {
-  "sold-twice": "Seat sold twice",
-  "charged-twice": "Ana paid twice",
-  "charged-no-seat": "Ana paid, no seat",
-  "seat-not-paid": "Seat given away",
-  "seat-stuck": "Seat locked for good",
-  "never-finished": "Never finished",
-};
-
 /** The first thing that went wrong, in words that need no exam. */
 function outcome(report: Report) {
   const bad = report.scenarios.find((s) => s.rule);
-  if (bad) return SHORT[bad.rule!];
+  if (bad) return explain(report, bad)!.name;
   if (!report.passed) return "Fails the crowd";
   return isSure(report) ? "Holds" : "No failure yet";
 }
 
 function where(report: Report) {
   const bad = report.scenarios.filter((s) => s.rule);
-  return bad.length ? `Broke ${bad.length} of ${report.scenarios.length} exams` : `Took all ${report.scenarios.length} exams`;
+  return bad.length ? `Failed ${bad.length} of ${report.scenarios.length} exams` : `Passed all ${report.scenarios.length} exams`;
 }
 
 export function FixPage({ slug }: { slug: string }) {
@@ -82,7 +74,7 @@ export function FixPage({ slug }: { slug: string }) {
           <p>Oversold crash-tests checkouts. This one {tries === 0 && fixed ? "passed, so there was nothing to do" : "failed, so an AI gets three tries to fix it"}.</p>
           {status === "failed" && <p role="alert">{repair.error}</p>}
           {fixed && tries > 1 && <p>{tries === 2 ? "Its first answer failed as well." : "Its first two answers failed as well."} Each time it got the replay of what broke and tried again.</p>}
-          {fixed && tries === 1 && <p>The AI got the replay of what went wrong, and its first answer {sure ? "took every exam" : "has not broken so far"}.</p>}
+          {fixed && tries === 1 && <p>The AI got the replay of what went wrong, and its first answer {sure ? "passed every exam" : "has not broken so far"}.</p>}
           {fixed && !sure && tries > 0 && <p>At least one exam can go more ways than we try, so this is not a proof.</p>}
           {!working && !fixed && status === "done" && !ran && <p>None of its answers could be run. Pick a version to see why.</p>}
           {!working && !fixed && status === "done" && ran && <p>The AI saw exactly what went wrong each time and still left a gap. Pick a version to see which one.</p>}
@@ -113,7 +105,8 @@ export function FixPage({ slug }: { slug: string }) {
               </li>
             )}
           </ol>
-          {!working && repair.sampleId && <p className="age">This is one of our samples. {ago(repair.createdAt)}{fixed ? ", and everybody sees the same repair." : "."}</p>}
+          <p className="age">The squares are the exams: two buyers, double click, declined card, declined double click, crash.</p>
+          {!working && repair.sampleId && <p className="age">{ago(repair.createdAt)}{fixed ? ", and everybody sees the same repair." : "."}</p>}
           {!working && (
             <button className="button" onClick={() => navigator.clipboard.writeText(location.href).then(() => setCopied(true), () => {})}>
               {copied ? "Link copied" : "Copy the link"}

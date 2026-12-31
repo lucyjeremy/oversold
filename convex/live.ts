@@ -17,21 +17,34 @@ export const start = mutation({
   handler: async (ctx) => {
     await take(ctx, "liveRound");
     const roundId = await ctx.db.insert("rounds", { buyers: BUYERS, carelessSeatFree: true, carefulSeatFree: true });
-    for (let buyer = 1; buyer <= BUYERS; buyer++) {
-      await ctx.scheduler.runAfter(0, internal.live.buyCarelessly, { roundId, buyer });
-      await ctx.scheduler.runAfter(0, internal.live.buyCarefully, { roundId, buyer });
-    }
+    await ctx.scheduler.runAfter(0, internal.live.sendCareless, { roundId });
+    await ctx.scheduler.runAfter(0, internal.live.sendCareful, { roundId });
     return roundId;
   },
 });
 
-export const buyCarelessly = internalAction({
-  args: { roundId: v.id("rounds"), buyer: v.number() },
+const everyBuyer = (buy: (buyer: number) => Promise<unknown>) =>
+  Promise.all(Array.from({ length: BUYERS }, (_, i) => buy(i + 1)));
+
+/** All thirty at once. */
+export const sendCareless = internalAction({
+  args: { roundId: v.id("rounds") },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    const free = await ctx.runQuery(internal.live.carelessSeatIsFree, { roundId: args.roundId });
-    // This gap is the bug. Anything can happen to the seat before the next line runs.
-    await ctx.runMutation(internal.live.recordCareless, { ...args, sold: free });
+  handler: async (ctx, { roundId }) => {
+    await everyBuyer(async (buyer) => {
+      const sold = await ctx.runQuery(internal.live.carelessSeatIsFree, { roundId });
+      // This gap is the bug. Anything can happen to the seat before the next line runs.
+      await ctx.runMutation(internal.live.recordCareless, { roundId, buyer, sold });
+    });
+    return null;
+  },
+});
+
+export const sendCareful = internalAction({
+  args: { roundId: v.id("rounds") },
+  returns: v.null(),
+  handler: async (ctx, { roundId }) => {
+    await everyBuyer((buyer) => ctx.runMutation(internal.live.buyCarefully, { roundId, buyer }));
     return null;
   },
 });

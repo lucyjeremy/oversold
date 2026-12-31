@@ -62,14 +62,15 @@ export const attempt = v.object({
 
 /** Pull the plug: one step, and what one side of the purchase looks like after it. */
 export const plugStep = v.union(
-  v.literal("press"), v.literal("hold"), v.literal("charge"), v.literal("save"), v.literal("tell"),
-  v.literal("stop"), v.literal("resume"), v.literal("ben"), v.literal("back"),
+  v.literal("press"), v.literal("check"), v.literal("hold"), v.literal("charge"), v.literal("save"),
+  v.literal("tell"), v.literal("refuse"), v.literal("release"), v.literal("stop"), v.literal("resume"),
+  v.literal("ben"), v.literal("back"),
 );
 const person = v.union(v.literal("Ana"), v.literal("Ben"));
 export const lane = v.object({
   seat: v.union(v.literal("free"), v.literal("held"), v.literal("sold")),
   owner: v.union(person, v.null()),
-  payments: v.array(v.object({ who: person, key: v.string() })),
+  payments: v.array(v.object({ who: person, key: v.union(v.string(), v.null()), refunded: v.optional(v.boolean()) })),
   anaTold: v.union(v.boolean(), v.null()),
   stopped: v.boolean(),
   over: v.boolean(),

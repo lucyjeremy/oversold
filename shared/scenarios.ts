@@ -11,6 +11,8 @@ export type Scenario = {
   title: string;
   question: string;
   calls: Call[];
+  /** The same exam with other cards. Both are tried, and either can fail it. */
+  orCalls?: Call[];
   /** Arrives an hour after the others finish, unless this buyer already has the seat. */
   retry?: Call;
   /** The same person presses Buy once more after all of this, from a fresh page. */
@@ -55,10 +57,15 @@ export const SCENARIOS: Scenario[] = [
   {
     id: "declined-double-click",
     title: "The declined double click",
-    question: "Ana double-clicks with a card that is declined. If Ben buys the seat, does he keep it?",
+    question: "Ana double-clicks and her card is declined, or she reloads and tries another card. If Ben buys the seat in between, does he keep it?",
     calls: [
       { buyer: "Ana", requestId: "ana-1", declines: true },
       { buyer: "Ana", requestId: "ana-1", declines: true },
+      { buyer: "Ben", requestId: "ben-1" },
+    ],
+    orCalls: [
+      { buyer: "Ana", requestId: "ana-1", declines: true },
+      { buyer: "Ana", requestId: "ana-2" },
       { buyer: "Ben", requestId: "ben-1" },
     ],
     retry: { buyer: "Chloe", requestId: "chloe-1" },
@@ -95,7 +102,7 @@ export const RULES: Record<RuleId, { name: string; fix: string }> = {
     fix: "Only answer ok: true after the charge has gone through. If you refund a second click, check first whether this buyer already has the seat.",
   },
   "seat-stuck": {
-    name: "Seat stuck",
+    name: "Seat locked",
     fix: "When the card is declined, put the seat back to free before you answer, but only if this buyer still holds it.",
   },
   "never-finished": {

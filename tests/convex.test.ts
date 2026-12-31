@@ -202,10 +202,9 @@ const PLAIN_ENDINGS: Record<number, string> = {
   1: "You got lucky. Nobody lost money, and Ben has the seat.",
   2: "Ana paid $80. Ben has her seat.",
   3: "Ana paid $80. The seat is in her name, and she is told it is taken.",
-  4: "Nothing broke. Try an earlier moment.",
 };
 
-for (const stop of [1, 2, 3, 4]) {
+for (const stop of [1, 2, 3]) {
   test(`pull the plug at moment ${stop}: the plain purchase breaks as told, the workflow never does`, async () => {
     vi.useRealTimers();
     const t = setup();
@@ -213,12 +212,34 @@ for (const stop of [1, 2, 3, 4]) {
     const seen = await vi.waitFor(async () => {
       await t.finishInProgressScheduledFunctions().catch(() => {});
       const now = (await t.query(api.plug.watch, ids))!;
-      if (!now.plain.over || !now.durable.anaTold || !now.durable.log.some((l) => l.text.startsWith("Ben"))) throw new Error("not yet");
+      if (!now.plain.over || !now.durable.over || !now.durable.log.some((l) => l.text.startsWith("Ben"))) throw new Error("not yet");
       return now;
-    }, { timeout: 20_000, interval: 150 });
+    }, { timeout: 25_000, interval: 150 });
     expect(ending(seen.plain).text).toBe(PLAIN_ENDINGS[stop]);
-    expect(seen.durable).toMatchObject({ owner: "Ana", seat: "sold", stopped: stop < 4 });
+    // The refusal is what the same code answers when it runs a second time.
+    expect(seen.plain.log.slice(-2).map((l) => l.text)).toEqual(["Ana presses Buy again", "Ana is told: taken"]);
+    expect(seen.durable).toMatchObject({ owner: "Ana", seat: "sold", stopped: true, anaTold: true });
     expect(anaPaid(seen.durable)).toBe(80);
     expect(await t.query(api.plug.totals, {})).toEqual({ pulled: 1, lost: anaLost(seen.plain) ? 1 : 0 });
-  }, 30_000);
+  }, 40_000);
 }
+
+test("if the payment never works, the workflow gives the seat back", async () => {
+  vi.useRealTimers();
+  const t = setup();
+  const plugId = await t.mutation(internal.plug.beginWithoutPayments, {});
+  const lane = await vi.waitFor(async () => {
+    await t.finishInProgressScheduledFunctions().catch(() => {});
+    const row = await t.run((ctx) => ctx.db.get("plugs", plugId));
+    if (!row!.lane.over) throw new Error("not yet");
+    return row!.lane;
+  }, { timeout: 25_000, interval: 150 });
+  expect(lane).toMatchObject({ seat: "free", owner: null, anaTold: false });
+  expect(anaPaid(lane)).toBe(0);
+  expect(await t.mutation(internal.plug.step, { plugId, what: "ben" })).toBe(true);
+}, 40_000);
+
+test("pull accepts only the three moments", async () => {
+  const t = setup();
+  for (const stop of [0, 4, 1.5]) await expect(t.mutation(api.plug.pull, { stop })).rejects.toThrow("no such moment");
+});

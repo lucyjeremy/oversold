@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { explain, SCENARIOS, SEAT } from "../shared/scenarios";
 import { laneName } from "../shared/mechanic";
-import type { Report, RuleId, ScenarioReport } from "../shared/types";
+import type { Report, RuleId, ScenarioId, ScenarioReport } from "../shared/types";
 
 export const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 
@@ -77,9 +77,13 @@ function orderings(s: ScenarioReport) {
     : `No failure in the first ${s.tried.toLocaleString("en")} ways it can go. There are more`;
 }
 
-/** `play` starts the replay by itself each time the number changes. */
-export function Results({ report, play = 0 }: { report: Report; play?: number }) {
-  const firstBad = Math.max(0, report.scenarios.findIndex((s) => s.rule));
+/**
+ * `play` starts the replay by itself each time the number changes. `about` says whose code this is.
+ * The first broken exam opens, or `lead` when nothing broke.
+ */
+export function Results({ report, play = 0, about: whose, lead }: { report: Report; play?: number; about?: ReactNode; lead?: ScenarioId }) {
+  const broken = report.scenarios.findIndex((s) => s.rule);
+  const firstBad = Math.max(0, broken >= 0 ? broken : report.scenarios.findIndex((s) => s.id === lead));
   const [open, setOpen] = useState(firstBad);
   useEffect(() => setOpen(firstBad), [report, firstBad]);
   const scenario = report.scenarios[open];
@@ -88,6 +92,7 @@ export function Results({ report, play = 0 }: { report: Report; play?: number })
 
   return (
     <section className="results" aria-label="Exam results">
+      {whose}
       <div className="exams" role="group" aria-label="Exams">
         {report.scenarios.map((s, i) => {
           const info = SCENARIOS.find((x) => x.id === s.id)!;
@@ -110,7 +115,12 @@ export function Results({ report, play = 0 }: { report: Report; play?: number })
           {why ? (
             <p><b>How to fix it.</b> {why.fix}</p>
           ) : (
-            <p>{orderings(scenario)}. This is one that we tried.</p>
+            <p>
+              {orderings(scenario)}.{" "}
+              {scenario.steps.some((s) => s.kind === "crash")
+                ? "In this one the server stops while Ana is buying, and her second try puts it right."
+                : "This is one that we tried."}
+            </p>
           )}
         </div>
         <Replay key={`${scenario.id}-${scenario.tried}-${scenario.finding}-${play}`} scenario={scenario} start={play > 0 && open === firstBad} />
@@ -124,10 +134,17 @@ function Replay({ scenario, start }: { scenario: ScenarioReport; start: boolean 
   const [at, setAt] = useState(start ? 0 : steps.length);
   const [playing, setPlaying] = useState(start);
   const now = useRef<HTMLLIElement>(null);
-  // On a phone the steps run off the screen, so follow them.
+  // The steps run off the screen, so follow them, until the visitor wants to look somewhere else.
+  const follow = useRef(true);
   useEffect(() => {
-    if (playing) now.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (playing && follow.current) now.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [playing, at]);
+  useEffect(() => {
+    const letGo = () => void (follow.current = false);
+    const events = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+    for (const e of events) addEventListener(e, letGo, { passive: true });
+    return () => events.forEach((e) => removeEventListener(e, letGo));
+  }, []);
   const calls = [...new Set(steps.map((s) => s.call))].sort();
   const lanes = calls.map((call) => laneName(scenario, steps.find((s) => s.call === call)!));
 
@@ -141,7 +158,7 @@ function Replay({ scenario, start }: { scenario: ScenarioReport; start: boolean 
   return (
     <div className="lanes-wrap">
       <div className="lanes-bar">
-        <button className="button small" onClick={() => { if (playing) setPlaying(false); else { if (at >= steps.length) setAt(0); setPlaying(true); } }}>
+        <button className="button small" onClick={() => { follow.current = true; if (playing) setPlaying(false); else { if (at >= steps.length) setAt(0); setPlaying(true); } }}>
           {playing ? "Pause" : "Play it back"}
         </button>
         <input

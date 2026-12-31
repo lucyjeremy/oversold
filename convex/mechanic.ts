@@ -12,7 +12,7 @@ import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { v } from "convex/values";
 import { z } from "zod";
 import { MAX_SOURCE } from "../shared/compile";
-import { describeFailure, FIT_INSTRUCTIONS, fitsTheTest, readAnswer, REPAIR_INSTRUCTIONS } from "../shared/mechanic";
+import { describeFailure, FIT_INSTRUCTIONS, fitsTheTest, readAnswer, readsBuyerAsObject, REPAIR_INSTRUCTIONS } from "../shared/mechanic";
 import { internal } from "./_generated/api";
 import { env, action, internalAction } from "./_generated/server";
 import { openExamRoom, type Answer } from "./lib/examRoom";
@@ -139,7 +139,13 @@ export const fit = action({
     if (source.length > MAX_SOURCE) return { error: `Keep it under ${MAX_SOURCE} characters.` };
     await ctx.runMutation(internal.repairs.takeForFit, {});
     try {
-      const answer = await ask(new Mastra({ agents: agents() }).getAgent("fitter"), `The code:\n\n\`\`\`\n${source}\n\`\`\``);
+      const fitter = new Mastra({ agents: agents() }).getAgent("fitter");
+      const code = `The code:\n\n\`\`\`\n${source}\n\`\`\``;
+      let answer = await ask(fitter, code);
+      if (readsBuyerAsObject(answer.code)) {
+        await ctx.runMutation(internal.repairs.takeForFit, {});
+        answer = await ask(fitter, `${code}\n\nYour last answer read a property of buyer. Here buyer is a string, the buyer itself. Answer again without that.`);
+      }
       if (!fitsTheTest(answer.code)) return { error: "The AI found no checkout in this. Paste the code that takes the payment and saves the sale." };
       return answer;
     } catch (error) {

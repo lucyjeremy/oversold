@@ -3,7 +3,7 @@ import evidence from "../evidence/ai-checkouts.json";
 import { MAX_SOURCE } from "../shared/compile";
 import { ENGINE_VERSION } from "../shared/engine";
 import { isSample, sampleSource } from "../shared/samples";
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { env, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { newSlug } from "./exams";
@@ -26,37 +26,39 @@ const known = (id: string) => (isSample(id) ? sampleSource(id) : evidence.answer
 export const start = mutation({
   args: { source: v.string(), sampleId: v.optional(v.string()), again: v.optional(v.boolean()) },
   returns: v.string(),
-  handler: async (ctx, { source, sampleId, again }) => {
-    if (!mechanicIsOn()) throw new ConvexError("The mechanic is not in today.");
-    const ours = sampleId === undefined ? undefined : known(sampleId);
-    const sample = ours === undefined ? null : sampleId!;
-    const code = ours ?? source;
-    if (!code.trim()) throw new ConvexError("Paste a checkout first.");
-    if (code.length > MAX_SOURCE) throw new ConvexError(`Keep it under ${MAX_SOURCE} characters.`);
-
-    if (sample && !again) {
-      const latest = await ctx.db
-        .query("repairs")
-        .withIndex("by_sampleId", (q) => q.eq("sampleId", sample).gt("_creationTime", Date.now() - 14 * DAY))
-        .order("desc")
-        .take(20);
-      const usable = latest.filter((r) => r.engine === ENGINE_VERSION && r.source === code);
-      const fixed = usable.find((r) => r.status === "done" && r.attempts.at(-1)?.report?.passed);
-      const busy = usable.find((r) => r.status === "waiting" || r.status === "running");
-      // One that stayed broken is shared for an hour, so that a crowd doesn't use up the free AI.
-      const broken = usable.find((r) => r.status === "done" && r._creationTime > Date.now() - DAY / 24);
-      const shared = fixed ?? busy ?? broken;
-      if (shared) return shared.slug;
-    }
-    await take(ctx, "ai", MAX_TRIES);
-    const slug = newSlug();
-    const repairId = await ctx.db.insert("repairs", {
-      slug, sampleId: sample, source: code, engine: ENGINE_VERSION, status: "waiting", stage: "testing", attempts: [],
-    });
-    await ctx.scheduler.runAfter(0, internal.mechanic.repair, { repairId });
-    return slug;
-  },
+  handler: (ctx, args) => open(ctx, args),
 });
+
+async function open(ctx: MutationCtx, { source, sampleId, again }: { source: string; sampleId?: string; again?: boolean }) {
+  if (!mechanicIsOn()) throw new ConvexError("The mechanic is not in today.");
+  const ours = sampleId === undefined ? undefined : known(sampleId);
+  const sample = ours === undefined ? null : sampleId!;
+  const code = ours ?? source;
+  if (!code.trim()) throw new ConvexError("Paste a checkout first.");
+  if (code.length > MAX_SOURCE) throw new ConvexError(`Keep it under ${MAX_SOURCE} characters.`);
+
+  if (sample && !again) {
+    const latest = await ctx.db
+      .query("repairs")
+      .withIndex("by_sampleId", (q) => q.eq("sampleId", sample).gt("_creationTime", Date.now() - 14 * DAY))
+      .order("desc")
+      .take(20);
+    const usable = latest.filter((r) => r.engine === ENGINE_VERSION && r.source === code);
+    const fixed = usable.find((r) => r.status === "done" && r.attempts.at(-1)?.report?.passed);
+    const busy = usable.find((r) => r.status === "waiting" || r.status === "running");
+    // One that stayed broken is shared for an hour, so that a crowd doesn't use up the free AI.
+    const broken = usable.find((r) => r.status === "done" && r._creationTime > Date.now() - DAY / 24);
+    const shared = fixed ?? busy ?? broken;
+    if (shared) return shared.slug;
+  }
+  await take(ctx, "ai", MAX_TRIES);
+  const slug = newSlug();
+  const repairId = await ctx.db.insert("repairs", {
+    slug, sampleId: sample, source: code, engine: ENGINE_VERSION, status: "waiting", stage: "testing", attempts: [],
+  });
+  await ctx.scheduler.runAfter(0, internal.mechanic.repair, { repairId });
+  return slug;
+}
 
 export const takeForFit = internalMutation({
   args: {},
@@ -173,8 +175,17 @@ export const warm = internalMutation({
   returns: v.null(),
   handler: async (ctx, { ids }) => {
     for (const [i, id] of ids.entries()) {
-      if (known(id) !== undefined) await ctx.scheduler.runAfter(i * 80_000, api.repairs.start, { source: "", sampleId: id });
+      if (known(id) !== undefined) await ctx.scheduler.runAfter(i * 80_000, internal.repairs.prepare, { sampleId: id });
     }
+    return null;
+  },
+});
+
+export const prepare = internalMutation({
+  args: { sampleId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { sampleId }) => {
+    await open(ctx, { source: "", sampleId });
     return null;
   },
 });

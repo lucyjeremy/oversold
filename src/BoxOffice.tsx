@@ -12,7 +12,7 @@ import { LiveSeat } from "./LiveSeat";
 import { AskMechanic } from "./AskMechanic";
 import { Plug } from "./Plug";
 import { Headline, Pile, Results, StillFails } from "./Results";
-import { Fifteen } from "./Fifteen";
+import { Fifteen, loadTile, type Tile } from "./Fifteen";
 import { useBrowserExam } from "./useBrowserExam";
 import { loadDraft, saveDraft, YOURS_HASH } from "./draft";
 
@@ -22,7 +22,7 @@ export function BoxOffice() {
   const [tab, setTab] = useState<SampleId | "yours">(location.hash === YOURS_HASH ? "yours" : START);
   const [yours, setYours] = useState(loadDraft);
   const desk = useRef<HTMLElement>(null);
-  const [tile, setTile] = useState<{ id: string; name: string } | null>(null);
+  const [tile, setTile] = useState<Tile | null>(null);
   const [play, setPlay] = useState(0);
   const landing = useRef(false);
   /** What the visitor had in the box before a tile was opened. */
@@ -34,7 +34,7 @@ export function BoxOffice() {
   const [notice, setNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [fitting, setFitting] = useState(false);
-  const [fitted, setFitted] = useState<{ before: string; note: string | null } | null>(null);
+  const [fitted, setFitted] = useState<{ before: string; note: string | null; early: boolean } | null>(null);
   const { exam, run, clear } = useBrowserExam(tab !== "yours" ? sampleSource(tab) : yours.trim() ? yours : null);
   const front = useQuery(api.exams.frontDoor);
   const startSample = useMutation(api.exams.startSample);
@@ -52,7 +52,7 @@ export function BoxOffice() {
     // The box may still hold the code of a tile. Give visitors back what was theirs.
     const code = tile ? mine.current : yours;
     if (tile) {
-      setTile(null);
+      leaveTile();
       setFitted(null);
       setYours(code);
     }
@@ -65,20 +65,35 @@ export function BoxOffice() {
     if (!landing.current || exam.state === "running") return;
     landing.current = false;
     setPlay((n) => n + 1);
-    requestAnimationFrame(() => {
-      const target = innerWidth < 900 ? ".replay" : ".results";
-      document.querySelector(target)?.scrollIntoView({ block: "start" });
-    });
+    requestAnimationFrame(() => document.querySelector(".results")?.scrollIntoView({ block: "start" }));
   }, [exam]);
 
-  function testYours() {
-    pick("yours");
+  // The address can name one of the fifteen, or the visitor's own code. Back brings them here again.
+  useEffect(() => {
+    if (location.hash === YOURS_HASH) return showDesk();
+    const id = location.hash.slice(1);
+    if (id) openTile(id).catch((error) => console.error("open evidence", error));
+  }, []);
+
+  function showDesk() {
     desk.current?.scrollIntoView({ block: "start" });
     // The box is drawn after this event, so focus it on the next frame.
     requestAnimationFrame(() => desk.current?.querySelector("textarea")?.focus({ preventScroll: true }));
   }
 
-  function openCode(code: string, id: string, name: string) {
+  function leaveTile() {
+    setTile(null);
+    history.replaceState(null, "", location.pathname);
+  }
+
+  function testYours() {
+    pick("yours");
+    showDesk();
+  }
+
+  async function openTile(id: string) {
+    const next = await loadTile(id);
+    if (!next) return;
     // A rewrite that is still running belongs to code that is no longer in the box.
     rewriteJob.current++;
     setFitting(false);
@@ -86,14 +101,15 @@ export function BoxOffice() {
     setFitted(null);
     setNotice(null);
     if (!tile) mine.current = yours;
-    setYours(code);
-    setTile({ id, name });
+    setYours(next.code);
+    setTile(next);
+    history.replaceState(null, "", `#${id}`);
     landing.current = true;
-    run(code);
+    run(next.code);
   }
 
   function edit(code: string) {
-    setTile(null);
+    if (tile) leaveTile();
     setYours(code);
     saveDraft(code);
   }
@@ -119,10 +135,11 @@ export function BoxOffice() {
     setNotice(null);
     try {
       // The example is always the same, so its rewrite was made once, with the same AI.
-      const answer = yours.trim() === EXAMPLE.trim() ? EXAMPLE_FIT : await fit({ source: yours });
+      const early = yours.trim() === EXAMPLE.trim();
+      const answer = early ? EXAMPLE_FIT : await fit({ source: yours });
       if (dropped()) return;
       if ("error" in answer) return setNotice(answer.error);
-      setFitted({ before: yours, note: answer.note });
+      setFitted({ before: yours, note: answer.note, early });
       edit(answer.code);
       // The visitor may be looking at a sample by now. Don't put this result under it.
       if (tabNow.current === "yours") run(answer.code);
@@ -160,17 +177,17 @@ export function BoxOffice() {
       </header>
       <main>
         <Plug onNine={() => document.querySelector(".fifteen")?.scrollIntoView({ block: "start" })} onMine={testYours} />
-        <Fifteen open={openCode} />
+        <Fifteen open={openTile} opened={tile?.id ?? null} />
 
         <section className="hero" aria-label="The result">
           <div className="hero-words">
             <p className="kicker">
               {tab === "yours"
-                ? tile ? `${tile.name}, written by an AI` : "Your checkout"
-                : tab === START ? "The old bug, for comparison. We wrote this one ourselves" : "One of ours, written to show a bug or its fix"}
+                ? tile ? `${tile.name}, written by Claude Code` : "Your checkout"
+                : tab === START ? "The classic bug, without any crash. AI no longer makes it, so we wrote this one ourselves" : "One of ours, written to show a bug or its fix"}
             </p>
             <h2 className="huge" aria-live="polite">
-              {exam.state === "running" ? <>One seat.<br />Selling...</> : exam.state === "idle" ? <>One seat.<br />Your turn.</> : result ? <Headline report={result} /> : <>One seat.<br />No sale.</>}
+              {exam.state === "running" ? <>One seat.<br />Selling...</> : exam.state === "idle" ? <>One seat.<br />Your turn.</> : result ? <Headline report={result} /> : <>One seat.<br />Not tested.</>}
             </h2>
             {result && <StillFails report={result} />}
             <p>
@@ -194,11 +211,11 @@ export function BoxOffice() {
                 <div className="editor-help">
                   <p>{front?.mechanic ? "Paste a checkout as it is. An AI can rewrite TypeScript, Python and other languages to fit this test, or your own agent can." : "Ask your coding agent to fit your checkout to this test, then paste what it gives you."}</p>
                   {!yours.trim() && <button className="button small" onClick={() => edit(EXAMPLE)}>No checkout at hand? Use this one</button>}
-                  <button className="button small" onClick={copyPrompt}>{copied ? "Prompt copied" : "Copy the prompt"}</button>
+                  <button className="button small" onClick={copyPrompt}>{copied ? "Copied" : "Copy a prompt for your own agent"}</button>
                 </div>
                 {fitted && (
                   <p className="notice fitted">
-                    An AI rewrote this to fit the test{fitted.note ? `. It says: “${fitted.note}”` : "."} Check that your logic is still
+                    {fitted.early ? "The same AI rewrote this example earlier" : "An AI rewrote this to fit the test"}{fitted.note ? `. It says: “${fitted.note}”` : "."} Check that your logic is still
                     the same, because the verdict is about this version.{" "}
                     <button className="link" onClick={() => { edit(fitted.before); setFitted(null); clear(); }}>Go back to mine</button>
                   </p>
@@ -248,14 +265,27 @@ export function BoxOffice() {
 
         {exam.state === "error" && (
           <section className="notice big" role="alert">
-            <b>It did not run.</b> {exam.error}
-            {canFit && " If this is TypeScript or another language, press Rewrite it to fit the test."}
+            {canFit
+              ? <><b>This is not in the test's form yet, so nothing was sold.</b> Press Rewrite it to fit the test. The error was: {exam.error}</>
+              : <><b>It did not run.</b> {exam.error}</>}
           </section>
         )}
         {result && (
           <>
             {stale && <p className="notice">You changed the code. Send the buyers again to see the new result.</p>}
-            <Results report={result} play={play} />
+            <Results
+              report={result} play={play} lead={tile ? "crash" : undefined}
+              about={tile && (
+                <div className="whose">
+                  <p>
+                    <b>{tile.name}, written by Claude Code</b>
+                    <button className="link" onClick={() => document.querySelector(".fifteen")?.scrollIntoView({ block: "start" })}>Back to all fifteen</button>
+                    <button className="link" onClick={() => desk.current?.scrollIntoView({ block: "start" })}>See its code</button>
+                  </p>
+                  {tile.unclear && <p><b>We don't count this one.</b> {tile.unclear}</p>}
+                </div>
+              )}
+            />
             {!result.passed && !stale && front?.mechanic && exam.state === "done" && (
               <AskMechanic source={exam.source} sampleId={tab === "yours" ? tile?.id : tab} />
             )}

@@ -29,7 +29,16 @@ console.error = console.warn = console.log = () => {};
 const marks = [];
 for (const { id, group, code, unclear } of answers) {
   const report = await runExam(compile(code));
-  marks.push({ id, group, unclear: Boolean(unclear), failed: report.scenarios.filter((s) => s.rule).map((s) => ({ exam: s.id, rule: s.rule, name: explain(report, s).name })) });
+  marks.push({ id, group, unclear: Boolean(unclear), complete: report.scenarios.every((s) => s.complete), failed: report.scenarios.filter((s) => s.rule).map((s) => ({ exam: s.id, rule: s.rule, name: explain(report, s).name })) });
 }
 Object.assign(console, log);
-writeFileSync("shared/evidence.generated.ts", `${header}export const EVIDENCE: { id: string; group: string; unclear: boolean; failed: { exam: string; rule: string; name: string }[] }[] = ${JSON.stringify(marks, null, 1)};\n`);
+
+// The page shows the two purchases exactly as they stand in convex/plug.ts.
+const plug = readFileSync("convex/plug.ts", "utf8");
+const cut = (name) => {
+  const from = plug.indexOf(`export const ${name} = `);
+  return plug.slice(from, plug.indexOf("\n});", from) + 4);
+};
+const code = { plain: cut("plainPurchase"), durable: cut("durablePurchase") };
+writeFileSync("shared/plugCode.generated.ts", `${header}export const PLUG_CODE = ${JSON.stringify(code, null, 2)};\n`);
+writeFileSync("shared/evidence.generated.ts", `${header}export const EVIDENCE: { id: string; group: string; unclear: boolean; complete: boolean; failed: { exam: string; rule: string; name: string }[] }[] = ${JSON.stringify(marks, null, 1)};\n`);

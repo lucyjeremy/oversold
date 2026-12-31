@@ -9,7 +9,7 @@ import { judge, passes } from "../convex/lib/judge";
 import { PRICE, SCENARIOS, SEAT, SEAT_KEY, type Call, type Scenario } from "./scenarios";
 import type { CrowdReport, Handler, Report, RuleId, ScenarioReport, Step } from "./types";
 
-export const ENGINE_VERSION = 7;
+export const ENGINE_VERSION = 8;
 export const CROWD_SIZE = 100;
 const MAX_ORDERINGS = 20_000;
 /** Steps in one exam, all orderings together. Keeps a very long checkout from running for minutes. */
@@ -78,6 +78,9 @@ class World {
   private stopping = false;
   private paidInside = false;
   stopped = false;
+  /** What had happened to the first buyer when the server stopped. */
+  paidAtStop = false;
+  answeredAtStop = false;
   private clock = 1_800_000_000_000;
   private seed = 7;
   private handler: Handler;
@@ -196,14 +199,14 @@ class World {
           const amount = Number(options?.amount ?? PRICE);
           if (amount !== PRICE) this.fault = `pay.charge got the amount ${amount}. Pass price unchanged, which is ${PRICE}.`;
           const key = options?.idempotencyKey === undefined ? null : String(options.idempotencyKey);
+          const earlier = key === null ? undefined : this.keys.get(key);
+          if (earlier) {
+            return { value: { id: earlier.id }, text: `Same payment as before, not charged again` };
+          }
           if (input.declines) {
             // The same marks that Stripe puts on a decline, because checkouts look for them.
             const declined = Object.assign(new Error("card_declined"), { code: "card_declined", type: "card_error" });
             return { error: declined, text: `Card declined for $${amount}` };
-          }
-          const earlier = key === null ? undefined : this.keys.get(key);
-          if (earlier) {
-            return { value: { id: earlier.id }, text: `Same payment as before, not charged again` };
           }
           const charge = { id: `ch_${this.charges.length + 1}`, buyer: input.buyer, amount, refunded: false };
           this.charges.push(charge);
@@ -256,6 +259,8 @@ class World {
     this.stopped = true;
     this.pending = this.pending.filter((p) => p.call !== 0);
     const answered = this.outcomes[0].done;
+    this.paidAtStop = this.kept(this.calls[0].buyer) > 0;
+    this.answeredAtStop = answered;
     this.outcomes[0].done = true;
     this.log(0, "crash", answered ? "The server stops" : inTransaction ? "The server stops before the transaction is saved. The payment stays" : "The server stops. No answer");
     return true;
@@ -386,16 +391,14 @@ async function runOrdering(handler: Handler, scenario: Scenario, prefix: number[
 }
 
 /**
- * Tries orderings with the fewest interruptions first, so the first failure found is also the
- * easiest one to read. Each ordering is run exactly once.
+ * Runs every ordering once, the ones with the fewest interruptions first, and shows each to `visit`.
+ * False means that it stopped before the end.
  */
-async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioReport> {
+export async function everyOrdering(handler: Handler, scenario: Scenario, visit: (run: Run, prefix: number[]) => void) {
   const queue: number[][][] = [[[]]];
   let tried = 0;
-  let broken = 0;
   let endless = 0;
   let work = 0;
-  let first: { prefix: number[]; rule: RuleId; finding: string } | null = null;
 
   // A checkout that never answers is slow to run and already has its verdict, so a sample is enough.
   const more = () => tried < MAX_ORDERINGS && work < MAX_WORK && endless < MAX_ENDLESS;
@@ -408,11 +411,8 @@ async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioRe
       work += run.choices.length;
       if (run.repeat) continue;
       tried++;
-      if (run.rule) {
-        broken++;
-        first ??= { prefix, rule: run.rule, finding: run.finding! };
-        if (run.rule === "never-finished") endless++;
-      }
+      if (run.rule === "never-finished") endless++;
+      visit(run, prefix);
       const picks = run.choices.map((c) => c.picked);
       for (let i = prefix.length; i < run.choices.length; i++) {
         const { options, callOf, picked, previous, waited } = run.choices[i];
@@ -429,19 +429,56 @@ async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioRe
     }
   }
 
-  const left = queue.some((level) => level?.some((p) => p.length > 0));
-  const shown = await runOrdering(handler, scenario, first?.prefix ?? [], true);
+  return !queue.some((level) => level?.some((p) => p.length > 0));
+}
+
+type Seen = { cast: Scenario; prefix: number[]; rule: RuleId | null; finding: string | null; clarity: number };
+
+/**
+ * Picks the replay. The first ordering found is the easiest one to read, but in the crash exam it has
+ * to show a stop. For a checkout that holds, that is a stop after the payment that Ana recovers from.
+ */
+function clearer(scenario: Scenario, before: Seen | undefined, seen: Seen & { world: World }): Seen {
+  const { world, ...rest } = seen;
+  let clarity = 0;
+  if (scenario.crash && world.stopped) {
+    const recovered = !rest.rule && world.paidAtStop && !world.answeredAtStop && world.owners().includes("Ana");
+    clarity = recovered ? 2 : 1;
+  }
+  return before && before.clarity >= clarity ? before : { ...rest, clarity };
+}
+
+/** What the report says about one exam. */
+async function examine(handler: Handler, scenario: Scenario): Promise<ScenarioReport> {
+  let tried = 0;
+  let broken = 0;
+  let complete = true;
+  const best: { failure?: Seen; success?: Seen } = {};
+  for (const calls of [scenario.calls, ...(scenario.orCalls ? [scenario.orCalls] : [])]) {
+    const cast = { ...scenario, calls };
+    const whole = await everyOrdering(handler, cast, ({ rule, finding, world }, prefix) => {
+      tried++;
+      if (rule) broken++;
+      const seen = { cast, prefix, rule, finding, world, clarity: 0 };
+      if (rule) best.failure = clearer(scenario, best.failure, seen);
+      else best.success = clearer(scenario, best.success, seen);
+    });
+    complete &&= whole;
+  }
+  const { failure } = best;
+  const replay = failure ?? best.success;
+  const shown = await runOrdering(handler, replay?.cast ?? scenario, replay?.prefix ?? [], true);
   // Leave the late buyer out of the replay when the failure has nothing to do with them.
   const { calls, steps } = shown.world;
   const last = calls.length - 1;
-  const idle = first !== null && first.rule !== "seat-stuck" && last >= scenario.calls.length && !first.finding.includes(calls[last].buyer);
+  const idle = !!failure && failure.rule !== "seat-stuck" && last >= scenario.calls.length && !failure.finding!.includes(calls[last].buyer);
   return {
     id: scenario.id,
     tried,
     broken,
-    complete: !left,
-    rule: first?.rule ?? null,
-    finding: first?.finding ?? null,
+    complete,
+    rule: failure?.rule ?? null,
+    finding: failure?.finding ?? null,
     steps: shorten(steps.filter((s) => !(idle && s.call === last))),
   };
 }
@@ -507,10 +544,9 @@ async function sendCrowd(handler: Handler, seed: number): Promise<CrowdReport> {
   };
 }
 
-/** `exams` is only changed by scripts in evidence/, to ask a different question of the same code. */
-export async function runExam(handler: Handler, exams: Scenario[] = SCENARIOS): Promise<Report> {
+export async function runExam(handler: Handler): Promise<Report> {
   const scenarios: ScenarioReport[] = [];
-  for (const scenario of exams) scenarios.push(await examine(handler, scenario));
+  for (const scenario of SCENARIOS) scenarios.push(await examine(handler, scenario));
   const crowd = await sendCrowd(handler, 20261231);
   return {
     engine: ENGINE_VERSION,

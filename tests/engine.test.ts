@@ -14,7 +14,7 @@ const rules = (r: Report) => r.scenarios.map((s) => s.rule);
 
 describe("the samples", () => {
   const expected: Record<SampleId, (string | null)[]> = {
-    "check-then-sell": ["sold-twice", "charged-twice", null, null, "sold-twice"],
+    "check-then-sell": ["sold-twice", "charged-twice", null, "sold-twice", "charged-no-seat"],
     "claim-then-charge": [null, "charged-twice", null, "sold-twice", "charged-twice"],
     "hold-and-hope": [null, null, "seat-stuck", "seat-stuck", null],
     // Three exams called this one correct. The fourth is here because of it.
@@ -27,6 +27,8 @@ describe("the samples", () => {
       expect(rules(report)).toEqual(expected[id]);
       expect(report.passed).toBe(id === "box-office");
       expect(report.scenarios.every((s) => s.complete)).toBe(true);
+      // The replay of the crash has to show a stop, also when the checkout survives it.
+      expect(report.scenarios[4].steps.some((s) => s.kind === "crash")).toBe(true);
     });
     test(`${id}: the text shown is the code that runs`, async () => {
       expect(await runExam(compile(sampleSource(id)))).toEqual(await runExam(sampleHandler(id)));
@@ -76,15 +78,13 @@ describe("other ways to write it", () => {
     expect(await passes(`
       const buy = async ({ db, pay, buyer, seat, price, requestId }) => {
         const key = "seats/" + seat;
+        const hold = { status: "held", buyer, requestId };
+        await db.compareAndSet(key, { status: "free", buyer: null }, hold);
         const row = await db.get(key);
         if (row.status === "sold") return { ok: row.buyer === buyer };
-        if (row.buyer !== buyer) {
-          if (row.status !== "free") return { ok: false };
-          const won = await db.compareAndSet(key, row, { status: "held", buyer });
-          if (!won && (await db.get(key)).buyer !== buyer) return { ok: false };
-        }
+        if (row.requestId !== requestId) return { ok: false };
         try { await pay.charge({ amount: price, idempotencyKey: requestId }); }
-        catch { await db.compareAndSet(key, { status: "held", buyer }, { status: "free", buyer: null }); return { ok: false }; }
+        catch { await db.compareAndSet(key, hold, { status: "free", buyer: null }); return { ok: false }; }
         await db.set(key, { status: "sold", buyer });
         return { ok: true };
       }`)).toEqual([null, null, null, null, null]);
@@ -215,7 +215,7 @@ describe("other ways to write it", () => {
       return { ok: true };
     }`;
     const report = await runExam(compile(old));
-    expect(rules(report)).toEqual([null, "charged-twice", null, null, null]);
+    expect(rules(report)).toEqual([null, "charged-twice", null, "sold-twice", null]);
     expect(report.scenarios[1]).toMatchObject({ broken: 20, tried: 20 });
     expect(explain(report, report.scenarios[1])!.fix).toContain("Check whether the seat is hers before you charge");
   });

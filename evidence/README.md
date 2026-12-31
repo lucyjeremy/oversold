@@ -18,7 +18,15 @@ One answer, `blocks-large-production`, fails the exam and is not counted. Its `u
 
 ## If the buyer never comes back
 
-`node evidence/never-returns.mjs` runs the crash exam without Ana's second visit. All fifteen fail, and so does our own answer. That is not a mistake in the answers: code that only runs when somebody presses Buy cannot win this. It takes a durable workflow or a clean-up job.
+`node evidence/never-returns.mjs` runs the crash exam without Ana's second visit. A sale that was saved in her name and paid once counts as fine. All fifteen still fail, and so does our own answer. The next buyer's request could clean up after her, but none of the fifteen does that.
+
+## Our own answer
+
+`node evidence/attack-our-answer.mjs` runs our model answer through every situation with two or three clicks, 312 in all, and every ordering of each. It takes about fifteen seconds.
+
+## The repairs
+
+[`repairs.json`](repairs.json) holds what the mechanic wrote for the nine broken checkouts: one run each, up to three tries, nothing repeated or left out. `tests/evidence.test.ts` marks every try again. Five of the nine were repaired.
 
 ## What this does not show
 
