@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { attempt, lane, repairStage, repairStatus, report, whereRun } from "./lib/validators";
+import { attempt, cureLine, gameMode, line, repairStage, repairStatus, report, role, whereRun } from "./lib/validators";
 
 export default defineSchema({
   /** One official exam. The slug is the only way to open it, and it is unguessable. */
@@ -40,25 +40,40 @@ export default defineSchema({
     extraSeats: v.number(),
   }),
 
-  /** Pull the plug: one side of one purchase. Two rows per visitor, so the sides never wait for each other. */
-  plugs: defineTable({
-    side: v.union(v.literal("plain"), v.literal("durable")),
-    stop: v.number(),
-    lane,
-  }),
-  plugTotals: defineTable({ pulled: v.number(), lost: v.number() }),
-
-  /** The live seat: the same crowd sent at our own database, twice. */
-  rounds: defineTable({
-    buyers: v.number(),
-    /** What the careless path believes about the seat. */
-    carelessSeatFree: v.boolean(),
-    carefulSeatFree: v.boolean(),
-  }),
-  sales: defineTable({
-    roundId: v.id("rounds"),
-    path: v.union(v.literal("careless"), v.literal("careful")),
+  /** One seat, one of the fifteen shops, and two people at the counter. */
+  games: defineTable({
+    slug: v.string(),
+    shop: v.string(),
+    mode: gameMode,
+    round: v.number(),
+    /** The shop's own database, row by row, as JSON. Every shop has its own idea of a row. */
+    rows: v.record(v.string(), v.string()),
+    charges: v.array(v.object({ id: v.string(), who: role, key: v.union(v.string(), v.null()), refunded: v.boolean() })),
+    told: v.array(v.object({ who: role, ok: v.boolean(), words: v.string() })),
+    log: v.array(line),
+    /** How far the clock of the shop has moved on. */
+    hours: v.number(),
+    /** The secrets of the one or two people who play, and which of them is the first buyer. */
+    tokens: v.array(v.string()),
     buyer: v.number(),
-    sold: v.boolean(),
-  }).index("by_roundId", ["roundId"]),
+  }).index("by_slug", ["slug"]),
+
+  /** One press of Buy: one server that runs the shop's code until it answers or dies. */
+  runs: defineTable({
+    gameId: v.id("games"),
+    round: v.number(),
+    who: role,
+    state: v.union(v.literal("waiting"), v.literal("running"), v.literal("dead"), v.literal("done")),
+    cutAfter: v.union(v.literal("charged"), v.literal("saved"), v.null()),
+  }).index("by_gameId_and_round", ["gameId", "round"]),
+
+  /** A purchase in the shop that can't be robbed. */
+  cures: defineTable({
+    log: v.array(cureLine),
+    down: v.boolean(),
+    stops: v.number(),
+    payments: v.array(v.string()),
+    owner: v.union(v.literal("you"), v.null()),
+    cardWorks: v.boolean(),
+  }),
 });

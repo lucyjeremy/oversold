@@ -1,5 +1,0 @@
-/** What the AI made of EXAMPLE, word for word. Kept, so that trying the example costs no quota. */
-export const EXAMPLE_FIT = {
-  "code": "async function buy({ db, pay, buyer, seat, price, requestId }) {\n  // 1. Read the seat record\n  const seatKey = \"seats/\" + seat;\n  const seatRow = await db.get(seatKey);\n\n  // 2. Verify the seat is free\n  if (!seatRow || seatRow.status !== \"free\") {\n    return { ok: false, reason: \"sold out\" };\n  }\n\n  // 3. Charge the buyer (no idempotency key is sent)\n  let chargeResult;\n  try {\n    chargeResult = await pay.charge({ amount: price });\n  } catch (e) {\n    if (e && e.code === \"card_declined\") {\n      return { ok: false, reason: \"card_declined\" };\n    }\n    // Propagate unexpected errors\n    throw e;\n  }\n\n  // 4. Mark the seat as sold to this buyer\n  await db.set(seatKey, { status: \"sold\", buyer: buyer });\n\n  // 5. Return success\n  return { ok: true };\n}",
-  "note": "I kept the original flow and plain db.get/db.set without adding any transaction or idempotency key, and omitted use of requestId."
-};

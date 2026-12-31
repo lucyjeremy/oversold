@@ -60,25 +60,23 @@ export const attempt = v.object({
   error: v.optional(v.string()),
 });
 
-/** Pull the plug: one step, and what one side of the purchase looks like after it. */
-export const plugStep = v.union(
-  v.literal("press"), v.literal("check"), v.literal("hold"), v.literal("charge"), v.literal("save"),
-  v.literal("tell"), v.literal("refuse"), v.literal("release"), v.literal("stop"), v.literal("resume"),
-  v.literal("ben"), v.literal("back"),
-);
-const person = v.union(v.literal("Ana"), v.literal("Ben"));
-export const lane = v.object({
-  seat: v.union(v.literal("free"), v.literal("held"), v.literal("sold")),
-  owner: v.union(person, v.null()),
-  payments: v.array(v.object({ who: person, key: v.union(v.string(), v.null()), refunded: v.optional(v.boolean()) })),
-  anaTold: v.union(v.boolean(), v.null()),
-  stopped: v.boolean(),
-  over: v.boolean(),
-  log: v.array(v.object({
-    text: v.string(),
-    tone: v.union(v.literal("plain"), v.literal("paid"), v.literal("stop"), v.literal("good"), v.literal("bad")),
-  })),
+/** A game about the last seat: who is at the counter, and what the database saw them do. */
+export const role = v.union(v.literal("first"), v.literal("second"));
+export const gameMode = v.union(v.literal("robbed"), v.literal("thief"), v.literal("friend"));
+export const line = v.object({
+  who: role,
+  /** Whose name is on the seat after this. */
+  owner: v.union(role, v.null()),
+  what: v.union(
+    v.literal("presses"), v.literal("looks"), v.literal("saved"), v.literal("charged"), v.literal("same payment"),
+    v.literal("refunded"), v.literal("told yes"), v.literal("told no"), v.literal("stopped"), v.literal("an hour"),
+  ),
 });
+/** The shop that can't be robbed: what a step can do, and what the page can show. */
+export const cureStep = v.union(
+  v.literal("back"), v.literal("held"), v.literal("charged"), v.literal("saved"), v.literal("told"), v.literal("given back"),
+);
+export const cureLine = v.union(cureStep, v.literal("presses"), v.literal("stopped"), v.literal("same payment"));
 
 // The stored shape and the examiner's shape must stay the same type, in both directions.
 type Stored = Infer<typeof report>;

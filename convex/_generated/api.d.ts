@@ -8,16 +8,16 @@
  * @module
  */
 
+import type * as buy from "../buy.js";
 import type * as crons from "../crons.js";
+import type * as cure from "../cure.js";
 import type * as exams from "../exams.js";
 import type * as http from "../http.js";
 import type * as lib_examRoom from "../lib/examRoom.js";
 import type * as lib_judge from "../lib/judge.js";
 import type * as lib_limits from "../lib/limits.js";
 import type * as lib_validators from "../lib/validators.js";
-import type * as live from "../live.js";
 import type * as mechanic from "../mechanic.js";
-import type * as plug from "../plug.js";
 import type * as repairs from "../repairs.js";
 import type * as sandbox from "../sandbox.js";
 
@@ -28,16 +28,16 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  buy: typeof buy;
   crons: typeof crons;
+  cure: typeof cure;
   exams: typeof exams;
   http: typeof http;
   "lib/examRoom": typeof lib_examRoom;
   "lib/judge": typeof lib_judge;
   "lib/limits": typeof lib_limits;
   "lib/validators": typeof lib_validators;
-  live: typeof live;
   mechanic: typeof mechanic;
-  plug: typeof plug;
   repairs: typeof repairs;
   sandbox: typeof sandbox;
 }>;

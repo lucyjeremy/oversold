@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "../convex/_generated/api";
 
 /** Sends a failing checkout to the mechanic and moves on to its page. */
-export function AskMechanic({ source, sampleId, again }: { source: string; sampleId?: string; again?: boolean }) {
+export function AskMechanic({ source, sampleId, again, label }: { source: string; sampleId?: string; again?: boolean; label?: string }) {
   const start = useMutation(api.repairs.start);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -22,6 +22,14 @@ export function AskMechanic({ source, sampleId, again }: { source: string; sampl
     }
   }
 
+  if (label) {
+    return (
+      <>
+        <button className="button ghost" onClick={go} disabled={busy}>{busy ? "Opening the workshop..." : label}</button>
+        {notice && <p className="notice" role="alert">{notice}</p>}
+      </>
+    );
+  }
   return (
     <section className="mechanic">
       <div>

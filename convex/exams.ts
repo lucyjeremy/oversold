@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { MAX_SOURCE } from "../shared/compile";
 import { runExam } from "../shared/engine";
+import { outOfReach } from "../shared/mechanic";
 import { isSample, sampleHandler, sampleSource } from "../shared/samples";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -53,6 +54,8 @@ export const startFromApi = internalMutation({
 async function createCustom(ctx: MutationCtx, source: string) {
   if (!source.trim()) throw new ConvexError("Paste a checkout first.");
   if (source.length > MAX_SOURCE) throw new ConvexError(`Keep it under ${MAX_SOURCE} characters.`);
+  const beyond = outOfReach(source);
+  if (beyond) throw new ConvexError(`We can't judge this one. ${beyond}`);
   if (!env.DAYTONA_API_KEY) throw new ConvexError("The sandbox is not connected on this deployment.");
   await take(ctx, "sandboxExam");
   const slug = newSlug();

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { explain, SCENARIOS, SEAT } from "../shared/scenarios";
 import { laneName } from "../shared/mechanic";
-import type { Report, RuleId, ScenarioId, ScenarioReport } from "../shared/types";
+import type { Report, RuleId, ScenarioReport } from "../shared/types";
 
 export const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 
@@ -77,13 +77,9 @@ function orderings(s: ScenarioReport) {
     : `No failure in the first ${s.tried.toLocaleString("en")} ways it can go. There are more`;
 }
 
-/**
- * `play` starts the replay by itself each time the number changes. `about` says whose code this is.
- * The first broken exam opens, or `lead` when nothing broke.
- */
-export function Results({ report, play = 0, about: whose, lead }: { report: Report; play?: number; about?: ReactNode; lead?: ScenarioId }) {
-  const broken = report.scenarios.findIndex((s) => s.rule);
-  const firstBad = Math.max(0, broken >= 0 ? broken : report.scenarios.findIndex((s) => s.id === lead));
+/** The first broken exam opens by itself. */
+export function Results({ report }: { report: Report }) {
+  const firstBad = Math.max(0, report.scenarios.findIndex((s) => s.rule));
   const [open, setOpen] = useState(firstBad);
   useEffect(() => setOpen(firstBad), [report, firstBad]);
   const scenario = report.scenarios[open];
@@ -92,7 +88,6 @@ export function Results({ report, play = 0, about: whose, lead }: { report: Repo
 
   return (
     <section className="results" aria-label="Exam results">
-      {whose}
       <div className="exams" role="group" aria-label="Exams">
         {report.scenarios.map((s, i) => {
           const info = SCENARIOS.find((x) => x.id === s.id)!;
@@ -123,16 +118,16 @@ export function Results({ report, play = 0, about: whose, lead }: { report: Repo
             </p>
           )}
         </div>
-        <Replay key={`${scenario.id}-${scenario.tried}-${scenario.finding}-${play}`} scenario={scenario} start={play > 0 && open === firstBad} />
+        <Replay key={`${scenario.id}-${scenario.tried}-${scenario.finding}`} scenario={scenario} />
       </div>
     </section>
   );
 }
 
-function Replay({ scenario, start }: { scenario: ScenarioReport; start: boolean }) {
+function Replay({ scenario }: { scenario: ScenarioReport }) {
   const { steps } = scenario;
-  const [at, setAt] = useState(start ? 0 : steps.length);
-  const [playing, setPlaying] = useState(start);
+  const [at, setAt] = useState(steps.length);
+  const [playing, setPlaying] = useState(false);
   const now = useRef<HTMLLIElement>(null);
   // The steps run off the screen, so follow them, until the visitor wants to look somewhere else.
   const follow = useRef(true);

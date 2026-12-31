@@ -3,6 +3,7 @@ import { ConvexError, v } from "convex/values";
 import evidence from "../evidence/ai-checkouts.json";
 import { MAX_SOURCE } from "../shared/compile";
 import { ENGINE_VERSION } from "../shared/engine";
+import { outOfReach } from "../shared/mechanic";
 import { isSample, sampleSource } from "../shared/samples";
 import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -66,6 +67,8 @@ async function open(ctx: MutationCtx, { source, sampleId, again }: { source: str
   const code = ours ?? source;
   if (!code.trim()) throw new ConvexError("Paste a checkout first.");
   if (code.length > MAX_SOURCE) throw new ConvexError(`Keep it under ${MAX_SOURCE} characters.`);
+  const beyond = sample ? null : outOfReach(code);
+  if (beyond) throw new ConvexError(`We can't judge this one. ${beyond}`);
 
   if (sample && !again) {
     const latest = await ctx.db
@@ -90,16 +93,6 @@ async function open(ctx: MutationCtx, { source, sampleId, again }: { source: str
   await ctx.scheduler.runAfter(12 * 60 * 1000, internal.repairs.fail, { repairId, error: "The repair took too long and was stopped." });
   return slug;
 }
-
-export const takeForFit = internalMutation({
-  args: {},
-  returns: v.null(),
-  handler: async (ctx) => {
-    if (!mechanicIsOn()) throw new ConvexError("The AI is not connected on this deployment.");
-    await take(ctx, "ai", 1);
-    return null;
-  },
-});
 
 /** What a try needs to know. Null once the repair is over, so that a late try stops by itself. */
 export const begin = internalMutation({

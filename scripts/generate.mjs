@@ -33,12 +33,19 @@ for (const { id, group, code, unclear } of answers) {
 }
 Object.assign(console, log);
 
-// The page shows the two purchases exactly as they stand in convex/plug.ts.
-const plug = readFileSync("convex/plug.ts", "utf8");
-const cut = (name) => {
-  const from = plug.indexOf(`export const ${name} = `);
-  return plug.slice(from, plug.indexOf("\n});", from) + 4);
-};
-const code = { plain: cut("plainPurchase"), durable: cut("durablePurchase") };
-writeFileSync("shared/plugCode.generated.ts", `${header}export const PLUG_CODE = ${JSON.stringify(code, null, 2)};\n`);
-writeFileSync("shared/evidence.generated.ts", `${header}export const EVIDENCE: { id: string; group: string; unclear: boolean; complete: boolean; failed: { exam: string; rule: string; name: string }[] }[] = ${JSON.stringify(marks, null, 1)};\n`);
+// The same fifteen answers as functions, word for word, for the shops that visitors buy from.
+const shops = answers.map(({ id, code }) => {
+  const fenced = code.match(/```[\w-]*\r?\n([\s\S]*?)```/)?.[1] ?? code;
+  const text = fenced
+    .replace(/^\s*(export\s+default\s+buy|export\s*\{[^}]*\}|module\.exports\s*=[^\n]*)\s*;?\s*$/gm, "")
+    .replace(/^\s*export\s+(default\s+)?(?=(async\s+)?function|const|let)/gm, "");
+  return `${JSON.stringify(id)}: ({ Date, setTimeout }) => {\n${text.trim()}\nreturn buy;\n},`;
+});
+const type = "Record<string, (globals: { Date: unknown; setTimeout: unknown }) => (ctx: unknown) => Promise<{ ok?: unknown; reason?: unknown } | undefined>>";
+writeFileSync("shared/shops.generated.ts", `// @ts-nocheck\n${header}export const SHOPS: ${type} = {\n${shops.join("\n")}\n};\n`);
+
+// The page shows the workflow exactly as it stands in convex/cure.ts.
+const cure = readFileSync("convex/cure.ts", "utf8");
+const from = cure.indexOf("export const purchase = ");
+const purchase = cure.slice(from, cure.indexOf("\n});", from) + 4);
+writeFileSync("shared/cureCode.generated.ts", `${header}export const CURE_CODE = ${JSON.stringify(purchase)};\n`);

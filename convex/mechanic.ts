@@ -14,10 +14,9 @@ import { Agent } from "@mastra/core/agent";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { v } from "convex/values";
 import { z } from "zod";
-import { MAX_SOURCE } from "../shared/compile";
-import { describeFailure, FIT_INSTRUCTIONS, fitsTheTest, readAnswer, readsBuyerAsObject, REPAIR_INSTRUCTIONS } from "../shared/mechanic";
+import { describeFailure, readAnswer, REPAIR_INSTRUCTIONS } from "../shared/mechanic";
 import { internal } from "./_generated/api";
-import { env, action, internalAction } from "./_generated/server";
+import { env, internalAction } from "./_generated/server";
 import { openExamRoom, type Answer } from "./lib/examRoom";
 import type { Attempt } from "./lib/validators";
 
@@ -131,8 +130,8 @@ function agent(id: string, instructions: string) {
   return new Agent({ id, name: id, instructions, model: provider.chatModel(env.AI_MODEL ?? "") });
 }
 
-/** Both agents, registered with Mastra. Built per run, because the key and the model can change. */
-const agents = () => ({ mechanic: agent("mechanic", REPAIR_INSTRUCTIONS), fitter: agent("fitter", FIT_INSTRUCTIONS) });
+/** Built per run, because the key and the model can change. */
+const agents = () => ({ mechanic: agent("mechanic", REPAIR_INSTRUCTIONS) });
 
 class CutOff extends Error {}
 
@@ -149,27 +148,3 @@ async function ask(who: Agent, prompt: string) {
   }
   return readAnswer(text);
 }
-
-/** Rewrites any checkout to fit the exam's small interface. The visitor sees the result before it is tested. */
-export const fit = action({
-  args: { source: v.string() },
-  returns: v.union(v.object({ code: v.string(), note: v.union(v.string(), v.null()) }), v.object({ error: v.string() })),
-  handler: async (ctx, { source }): Promise<{ code: string; note: string | null } | { error: string }> => {
-    if (source.length > MAX_SOURCE) return { error: `Keep it under ${MAX_SOURCE} characters.` };
-    await ctx.runMutation(internal.repairs.takeForFit, {});
-    try {
-      const fitter = new Mastra({ agents: agents() }).getAgent("fitter");
-      const code = `The code:\n\n\`\`\`\n${source}\n\`\`\``;
-      let answer = await ask(fitter, code);
-      if (readsBuyerAsObject(answer.code)) {
-        await ctx.runMutation(internal.repairs.takeForFit, {});
-        answer = await ask(fitter, `${code}\n\nYour last answer read a property of buyer. Here buyer is a string, the buyer itself. Answer again without that.`);
-      }
-      if (!fitsTheTest(answer.code)) return { error: "The AI found no checkout in this. Paste the code that takes the payment and saves the sale." };
-      return answer;
-    } catch (error) {
-      console.error("fit failed", error);
-      return { error: "The AI did not answer. Try again in a minute, or copy the prompt and use your own agent." };
-    }
-  },
-});

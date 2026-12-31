@@ -4,7 +4,7 @@ import { api } from "../convex/_generated/api";
 import { explain } from "../shared/scenarios";
 import type { Report } from "../shared/types";
 import { AskMechanic } from "./AskMechanic";
-import { saveDraft, YOURS_HASH } from "./draft";
+import { saveDraft } from "./draft";
 import { isSure, Results } from "./Results";
 
 function ago(time: number) {
@@ -41,7 +41,7 @@ export function FixPage({ slug }: { slug: string }) {
       <main className="lost">
         <h1>Nothing on this bench</h1>
         <p>The link may be wrong, or the repair is older than 30 days.</p>
-        <a className="button" href="/">Test a checkout</a>
+        <a className="button" href="/test">Test a checkout</a>
       </main>
     );
   }
@@ -60,7 +60,7 @@ export function FixPage({ slug }: { slug: string }) {
     <>
       <header className="top">
         <a className="mark" href="/">Oversold</a>
-        <a href="/">Test another checkout</a>
+        <a href="/">Buy the last seat</a>
       </header>
       <main>
         <section className="bench">
@@ -126,7 +126,7 @@ export function FixPage({ slug }: { slug: string }) {
             <div className="editor">
               <div className="editor-help">
                 <p>{at === 0 ? "The original" : `What the AI wrote on try ${at}`}</p>
-                <button className="button small" onClick={() => { saveDraft(shown.code); location.assign(`/${YOURS_HASH}`); }}>Edit and test it</button>
+                <button className="button small" onClick={() => { saveDraft(shown.code); location.assign("/test"); }}>Edit and test it</button>
               </div>
               <pre tabIndex={0}><code>{shown.code}</code></pre>
             </div>

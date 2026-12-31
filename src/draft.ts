@@ -1,6 +1,5 @@
 /** Keeps the pasted checkout in this browser tab, so that Back doesn't lose it. */
 const KEY = "oversold-draft";
-export const YOURS_HASH = "#yours";
 
 export function loadDraft(): string {
   try {

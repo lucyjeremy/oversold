@@ -7,8 +7,6 @@ import repairs from "../evidence/repairs.json";
 import { compile } from "../shared/compile";
 import { everyOrdering, runExam } from "../shared/engine";
 import { EVIDENCE } from "../shared/evidence.generated";
-import { EXAMPLE_FIT } from "../shared/exampleFit";
-import { readsBuyerAsObject } from "../shared/mechanic";
 import { sampleSource } from "../shared/samples";
 import { SCENARIOS } from "../shared/scenarios";
 
@@ -53,13 +51,6 @@ test("if Ana never comes back, all fifteen and our own answer fail", async () =>
   const results = await neverReturns();
   expect(results).toHaveLength(16);
   expect(results.every((r) => r.finding)).toBe(true);
-});
-
-test("the stored rewrite of the example runs, and breaks", async () => {
-  const report = await runExam(compile(EXAMPLE_FIT.code));
-  expect(report.passed).toBe(false);
-  expect(report.crowd.winners.length).toBeGreaterThan(1);
-  expect(readsBuyerAsObject(EXAMPLE_FIT.code)).toBe(false);
 });
 
 test("our own answer holds in every situation with two or three clicks", async () => {

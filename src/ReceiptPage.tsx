@@ -2,7 +2,7 @@ import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { AskMechanic } from "./AskMechanic";
-import { saveDraft, YOURS_HASH } from "./draft";
+import { saveDraft } from "./draft";
 import { SAMPLES } from "../shared/samples";
 import { Headline, isSure, Pile, Results, StillFails, times } from "./Results";
 
@@ -22,7 +22,7 @@ export function ReceiptPage({ slug }: { slug: string }) {
       <main className="lost">
         <h1>No receipt here</h1>
         <p>The link may be wrong, or the receipt is older than 30 days.</p>
-        <a className="button" href="/">Test a checkout</a>
+        <a className="button" href="/test">Test a checkout</a>
       </main>
     );
   }
@@ -35,7 +35,7 @@ export function ReceiptPage({ slug }: { slug: string }) {
     <>
       <header className="top">
         <a className="mark" href="/">Oversold</a>
-        <a href="/">Test another checkout</a>
+        <a href="/test">Test another checkout</a>
       </header>
       <main>
         <section className="hero">
@@ -60,7 +60,7 @@ export function ReceiptPage({ slug }: { slug: string }) {
                 <button className="button" onClick={copy}>
                   {copied === "yes" ? "Link copied" : copied === "blocked" ? "Copy it from the address bar" : "Copy the link"}
                 </button>{" "}
-                <button className="button plain" onClick={() => { saveDraft(exam.source); location.assign(`/${YOURS_HASH}`); }}>
+                <button className="button plain" onClick={() => { saveDraft(exam.source); location.assign("/test"); }}>
                   Edit and test again
                 </button>
               </>

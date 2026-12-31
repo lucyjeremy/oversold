@@ -1,40 +1,40 @@
-# Oversold
+# Oversold: buy the last seat
 
-**Ana paid $80. The server stopped. Ben got her seat.**
+**You paid $80. Ben has your seat.**
 
-We asked Claude Code for 15 checkouts. All 15 survived two buyers at once. Then we cut each one off in the middle of a purchase, in simulation, and 9 broke. Eight of those can take Ana's money and turn her away.
+![You buy the last seat. Your card is charged, the server stops, Ben gets the seat, and the shop tells you it is already sold. Then you hold the plug yourself.](docs/demo.gif)
 
-![The visitor pulls the plug on a purchase. The plain version loses Ana's $80 and Ben has her seat. The Convex workflow carries on and charges her once. Then fifteen AI checkouts are marked, and nine are red.](docs/demo.gif)
+You buy the last seat. Your card is charged, the server dies, and the shop says it's sold. Claude Code wrote that shop. We asked for 15, crashed them all, and 9 broke.
 
-Oversold crash-tests the checkout your AI wrote. It sends 100 buyers at one seat, tries the ways their clicks can land, simulates a server crash between any two steps, and shows you the simplest way it goes wrong. Then an AI gets three tries to fix it, and plain code marks every try.
-
-**[Try it live](https://judicious-hummingbird-296.convex.site)**. No sign-up. **[Watch the demo](https://judicious-hummingbird-296.convex.site/oversold-demo.mp4)** (76 seconds, with voice and captions).
+**[Buy the seat](https://judicious-hummingbird-296.convex.site)**. No sign-up, pretend money, real database. **[Watch the film](https://judicious-hummingbird-296.convex.site/oversold-demo.mp4)** (FILMLENGTH).
 
 Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io) and [Mastra](https://mastra.ai). [Build log](hackathon.md).
 
-## Try it in one minute
+## Three things to try
 
-1. Open [the page](https://judicious-hummingbird-296.convex.site) and press **Pull the plug**. Two purchases stop at the same moment in the real database. Below them you see the code that just ran, with the line where it stopped.
-2. Press **See the ones that broke**, then a red one. That is real AI code, and the replay shows where the money goes. A green one shows how a good checkout recovers from the same stop.
-3. Press **Test your own checkout**, then paste yours or take the example.
-4. Under any failing checkout, press **Let the AI try** and watch each try arrive.
-5. At the end of the page, press **Open the sale**: 30 buyers, one seat, two ways to sell it, live for everyone on the page.
+1. **Buy the seat.** It takes eight seconds to lose it.
+2. **Hold the plug yourself.** Stop the server after Ana has paid, and be faster than her. Or send a friend the link and do it to them.
+3. **Try to rob the shop you can't rob.** It is a Convex workflow. Pull its plug as often as you like.
 
-## Pull the plug
+## What is real here
 
-This part is not a simulation of a database. Each step of Ana's purchase is a transaction in Convex, and you pick the moment at which the server stops. The card is not real, and the stop is an error that we throw at that moment.
+The shops are. Each of the fifteen is a function that Claude Code wrote, and it runs as it is stored in [`evidence/`](evidence). Every call that it makes, to its database or to the card, is one transaction in Convex. So a stop can land between any two of them, everybody who watches sees it live, and one transaction decides who was faster ([`convex/buy.ts`](convex/buy.ts)).
 
-| Stop | A plain action: check, charge, save | A [Convex workflow](https://www.convex.dev/components/workflow): hold, charge, save |
-| --- | --- | --- |
-| Before the payment | Nobody lost money, and Ben has the seat | Ana paid once, the seat is hers |
-| Paid, sale not saved yet | **Ana paid $80, Ben has her seat** | Ana paid once, the seat is hers |
-| Sale saved, Ana not told yet | **Ana paid $80 and is told it is taken** | Ana paid once, the seat is hers |
+The card is not real, and the stop is ours. When you buy, the server stops in the same transaction that records your payment. After that, the shop's next call never returns, as if the machine was gone.
 
-Convex runs a scheduled action at most once, so the plain purchase stays dead. When Ana presses Buy again, the same function runs a second time, and its answer is what you see. The workflow does two things differently. It holds the seat before it charges, which keeps Ben out. And it carries on after the stop, with a payment key so that the second try is not a second charge. If the payment never works, it gives the seat back.
+Six of the fifteen were asked for as ordinary Node, Postgres and Stripe routes. An AI fitted those to this page and kept their mistakes. The originals break too, on Postgres ([how we checked](evidence/README.md)). The first shop is one of them. In that one you do get your seat if you come back before Ben, and the page says so.
 
-The hold alone is not enough. Six of the nine broken checkouts below have one, and after a stop it locks the seat for good.
+[`tests/convex.test.ts`](tests/convex.test.ts) buys in all fifteen shops, pulls the plug at every moment, and plays a round between two friends. On the live site, 20 games at once all ended as they should, the slowest after about four seconds.
 
-Everything is in [`convex/plug.ts`](convex/plug.ts), and the page shows both functions word for word. [`tests/convex.test.ts`](tests/convex.test.ts) runs all three moments, and a payment that never works.
+## The shop you can't rob
+
+The same seat, sold by a durable [Convex workflow](https://www.convex.dev/components/workflow) ([`convex/cure.ts`](convex/cure.ts)). What saves it:
+
+- It holds the seat **before** it charges, so nobody gets in between.
+- It carries on by itself after a stop. Most of the broken shops hold the seat as well, but nothing carries on, so the seat stays locked for good.
+- It sends the same payment key every time, so a second try is not a second charge. If the payment never works, it gives the seat back.
+
+A stop is an error thrown inside the function, so the workflow tries again within a second. After a real machine failure the component looks for lost work once a minute, and picks up a job when it is five minutes old.
 
 ## Fifteen AI checkouts
 
@@ -63,7 +63,9 @@ For two of the five, every way the steps can go was tried. For the other three t
 
 Every question, answer and rewrite is in [`evidence/`](evidence). Each build marks them again and CI repeats the other two checks, so the numbers can't go stale.
 
-## Five exams
+## The laboratory: five exams
+
+The counts above don't come from one stop at one moment. They come from an examiner that tries the orders in which clicks can land, and a stop between any two steps. You can put your own code through it on [the test page](https://judicious-hummingbird-296.convex.site/test).
 
 | Exam | What happens | What it catches |
 | --- | --- | --- |
@@ -97,8 +99,6 @@ The agent never decides whether it succeeded. It can say what it likes, but only
 
 **It does not always win.** We gave it the nine broken checkouts, one run each, up to three tries. It repaired five. Its first answer failed for seven of the nine. And for five of the nine, a try that did fix the crash gave a seat away for free: two clicks shared one payment, the slower one refunded it, and Ana kept the seat. Every try is in [`evidence/repairs.json`](evidence/repairs.json), and a test marks them all again. The agent uses an open model, `gpt-oss-120b`. Since that run its instructions say that two charges with one key are one payment.
 
-The same kind of agent also helps you get in. Paste a checkout in TypeScript, Python or something else, and it rewrites it to fit the exam, with orders to keep your mistakes. You see the rewrite before it is marked.
-
 ## Why you can trust the verdict
 
 **No AI decides a verdict.** The verdict is arithmetic over who was told "the seat is yours" and who paid ([`convex/lib/judge.ts`](convex/lib/judge.ts), one short file).
@@ -113,9 +113,9 @@ The same kind of agent also helps you get in. Paste a checkout in TypeScript, Py
 
 | Partner | What it does here | Where to look |
 | --- | --- | --- |
-| [Convex](https://convex.dev) | It is the test subject and the server. **Pull the plug** runs one purchase as a plain action and as a durable workflow, and the live seat sells one seat through an action with a gap and through one mutation. It also runs sample exams, stores receipts and updates open pages live. Scheduled functions send the buyers, close exams that go silent, and clean up. Three components do real work: the workflow finishes a purchase after a stop and runs the repairs, the rate limiter gives each visitor a fair share, and static hosting serves this site. | [`plug.ts`](convex/plug.ts), [`live.ts`](convex/live.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts), [`convex.config.ts`](convex/convex.config.ts) |
+| [Convex](https://convex.dev) | It is the shop floor. Every step of every purchase is a transaction, every phone follows the same live query, and one mutation decides which moment the plug hit. The shop you can't rob is a durable workflow, and so is every AI repair. It also stores receipts, closes exams that go silent and cleans up after the games. Three components do real work: workflow, rate limiter and static hosting. | [`buy.ts`](convex/buy.ts), [`cure.ts`](convex/cure.ts), [`repairs.ts`](convex/repairs.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts) |
 | [Daytona](https://daytona.io) | On our server, every pasted checkout and every try of the AI runs in a new Daytona sandbox with no network, which is deleted right after. | [`examRoom.ts`](convex/lib/examRoom.ts), [`sandbox.ts`](convex/sandbox.ts) |
-| [Mastra](https://mastra.ai) | Runs the mechanic. Each try is a Mastra workflow with two steps: an agent writes, the sandbox examines. A second agent fits pasted code to the exam. | [`mechanic.ts`](convex/mechanic.ts), [`shared/mechanic.ts`](shared/mechanic.ts) |
+| [Mastra](https://mastra.ai) | Runs the mechanic. Each try is a Mastra workflow with two steps: an agent writes, the sandbox examines. | [`mechanic.ts`](convex/mechanic.ts), [`shared/mechanic.ts`](shared/mechanic.ts) |
 
 ## How it fits together
 
@@ -172,16 +172,16 @@ Use only what is listed here: no imports, no fetch, no types. Reply with the fun
 
 ## Limits worth knowing
 
-- In the exams, the seat, the cards, the buyers and the crash are simulated. **Pull the plug** and the live seat use the real Convex database. No money is involved anywhere.
-- In **Pull the plug**, the stop is an error thrown inside the function, so the workflow tries again within a second or two. We do not switch off a machine. After a real machine failure the component looks for lost work once a minute, and picks up a job when it is five minutes old.
-- The exams can't judge a durable workflow. They know code that is gone after a stop, so even the workflow on our own page would be marked "Seat locked". The page tells you when you paste one.
+- No money is involved anywhere, and every stop is ours. On the front page the database is real. In the exams, everything is simulated.
+- Only 2 of the 15 shops let somebody else take the seat right away, and a third one after an hour. In the other broken ones nobody gets in.
+- The exams know code that is gone after a stop. They can't judge a durable workflow, a payment webhook or a clean-up job, which are good ways to survive one. The test page says so when it sees one, instead of giving a verdict.
 - You test a rewritten copy of your checkout. If the rewrite changes the logic, the verdict is about the rewrite.
 - Passing means that none of these five situations broke it. It does not prove that a checkout has no other bugs.
 - Each call runs on its own, as if on its own server, so a lock kept in a variable does not work here.
 - Database calls are treated as instant and transactions as fully isolated. Weaker isolation levels are not modelled.
 - The crash exam assumes that the buyer comes back and sends the same requestId. If she never does, all 15 answers fail, and so does ours. It does not test webhooks or clean-up jobs, which are another good way to survive a crash.
 - The mechanic runs on a free AI quota, so it can be busy. A repair of a sample or of one of the fifteen that worked is shared with everybody for two weeks.
-- Code that you give to the mechanic or the rewrite goes to the AI provider. Sending 100 buyers does not send it anywhere.
+- Code that you give to the mechanic goes to the AI provider. Sending 100 buyers does not send it anywhere.
 - Pasted code and the examiner share one sandbox process, so someone could forge a verdict on their own code. It would only fool readers of that receipt, which shows the code.
 - Anyone with a receipt's link can see the code on it. Receipts are deleted after 30 days.
 - There is no sign-in. Rate limits go by IP address, stored only as one of 4,096 shared buckets.
@@ -202,7 +202,7 @@ These are set on your Convex deployment with `npx convex env set`, and each one 
 | Name | Turns on |
 | --- | --- |
 | `DAYTONA_API_KEY` | Receipts for pasted code |
-| `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | The mechanic and the rewrite, with any OpenAI-compatible API. The base URL defaults to Groq. Needs Daytona too. |
+| `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | The mechanic, with any OpenAI-compatible API. The base URL defaults to Groq. Needs Daytona too. |
 
 To put it online, run `npm run deploy`.
 
