@@ -1,9 +1,10 @@
+import { cleanup, defineWorkflow, start as startWorkflow, vResultValidator, vWorkflowId } from "@convex-dev/workflow";
 import { ConvexError, v } from "convex/values";
 import evidence from "../evidence/ai-checkouts.json";
 import { MAX_SOURCE } from "../shared/compile";
 import { ENGINE_VERSION } from "../shared/engine";
 import { isSample, sampleSource } from "../shared/samples";
-import { internal } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { env, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { newSlug } from "./exams";
@@ -15,6 +16,35 @@ export const MAX_TRIES = 3;
 const DAY = 24 * 60 * 60 * 1000;
 
 export const mechanicIsOn = () => Boolean(env.AI_API_KEY && env.AI_MODEL && env.DAYTONA_API_KEY);
+
+/**
+ * One repair, as a durable workflow: the original is marked, then the agent tries up to three times.
+ * Every finished try is remembered, so after a stopped server the repair goes on with the next one.
+ */
+export const mend = defineWorkflow(components.workflow, {
+  args: { repairId: v.id("repairs") },
+}).handler(async (flow, { repairId }): Promise<void> => {
+  for (let n = 0; n <= MAX_TRIES; n++) {
+    const done = await flow.runAction(
+      internal.mechanic.attempt, { repairId, n }, { retry: { maxAttempts: 2, initialBackoffMs: 5000, base: 2 } },
+    );
+    if (done) break;
+  }
+  await flow.runMutation(internal.repairs.finish, { repairId }, { inline: true });
+});
+
+export const afterMend = internalMutation({
+  args: { workflowId: vWorkflowId, result: vResultValidator, context: v.object({ repairId: v.id("repairs") }) },
+  returns: v.null(),
+  handler: async (ctx, { workflowId, result, context }) => {
+    if (result.kind !== "success") {
+      const repair = await ctx.db.get("repairs", context.repairId);
+      await stop(ctx, context.repairId, repair?.error ?? "The repair stopped. Try again in a few minutes.");
+    }
+    await cleanup(ctx, components.workflow, workflowId);
+    return null;
+  },
+});
 
 /** The code behind a tab or a tile. It is looked up here, never taken from the visitor. */
 const known = (id: string) => (isSample(id) ? sampleSource(id) : evidence.answers.find((a) => a.id === id)?.code);
@@ -56,7 +86,8 @@ async function open(ctx: MutationCtx, { source, sampleId, again }: { source: str
   const repairId = await ctx.db.insert("repairs", {
     slug, sampleId: sample, source: code, engine: ENGINE_VERSION, status: "waiting", stage: "testing", attempts: [],
   });
-  await ctx.scheduler.runAfter(0, internal.mechanic.repair, { repairId });
+  await startWorkflow(ctx, internal.repairs.mend, { repairId }, { onComplete: internal.repairs.afterMend, context: { repairId } });
+  await ctx.scheduler.runAfter(12 * 60 * 1000, internal.repairs.fail, { repairId, error: "The repair took too long and was stopped." });
   return slug;
 }
 
@@ -70,15 +101,25 @@ export const takeForFit = internalMutation({
   },
 });
 
+/** What a try needs to know. Null once the repair is over, so that a late try stops by itself. */
 export const begin = internalMutation({
   args: { repairId: v.id("repairs") },
-  returns: v.union(v.object({ source: v.string() }), v.null()),
+  returns: v.union(v.object({ source: v.string(), attempts: v.array(attempt) }), v.null()),
   handler: async (ctx, { repairId }) => {
     const repair = await ctx.db.get("repairs", repairId);
-    if (repair?.status !== "waiting") return null;
-    await ctx.db.patch("repairs", repairId, { status: "running" });
-    await ctx.scheduler.runAfter(8 * 60 * 1000, internal.repairs.fail, { repairId, error: "The repair took too long and was stopped." });
-    return { source: repair.source };
+    if (repair?.status !== "waiting" && repair?.status !== "running") return null;
+    if (repair.status === "waiting") await ctx.db.patch("repairs", repairId, { status: "running" });
+    return { source: repair.source, attempts: repair.attempts };
+  },
+});
+
+/** Kept for the visitor in case the workflow gives up. A second chance that works clears it. */
+export const setTrouble = internalMutation({
+  args: { repairId: v.id("repairs"), error: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { repairId, error }) => {
+    if ((await ctx.db.get("repairs", repairId))?.status === "running") await ctx.db.patch("repairs", repairId, { error });
+    return null;
   },
 });
 
@@ -92,14 +133,14 @@ export const setStage = internalMutation({
 });
 
 export const addAttempt = internalMutation({
-  args: { repairId: v.id("repairs"), attempt },
+  args: { repairId: v.id("repairs"), n: v.number(), attempt },
   returns: v.null(),
-  handler: async (ctx, { repairId, attempt }) => {
+  handler: async (ctx, { repairId, n, attempt }) => {
     const repair = await ctx.db.get("repairs", repairId);
-    if (repair?.status !== "running") return null;
+    if (repair?.status !== "running" || repair.attempts.length !== n) return null;
     if (attempt.report && !addsUp(attempt.report)) throw new Error("The report contradicts itself.");
     const kept = { ...attempt, code: attempt.code.slice(0, MAX_SOURCE * 2) };
-    await ctx.db.patch("repairs", repairId, { attempts: [...repair.attempts, kept], stage: "writing" });
+    await ctx.db.patch("repairs", repairId, { attempts: [...repair.attempts, kept], stage: "writing", error: undefined });
     return null;
   },
 });

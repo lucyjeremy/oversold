@@ -7,7 +7,7 @@ import { EXAMPLE } from "../shared/example";
 import { EXAMPLE_FIT } from "../shared/exampleFit";
 import { fitsTheTest } from "../shared/mechanic";
 import { SAMPLES, sampleSource, type SampleId } from "../shared/samples";
-import { PROMPT, REPO } from "./copy";
+import { isWorkflow, PROMPT, REPO } from "./copy";
 import { LiveSeat } from "./LiveSeat";
 import { AskMechanic } from "./AskMechanic";
 import { Plug } from "./Plug";
@@ -166,7 +166,8 @@ export function BoxOffice() {
   const tooLong = tab === "yours" && yours.length > MAX_SOURCE;
   const failedToRun = exam.state === "error" && tab === "yours";
   const needsFit = tab === "yours" && !!yours.trim() && (!fitsTheTest(yours) || failedToRun);
-  const canFit = needsFit && front?.mechanic === true;
+  const durable = tab === "yours" && isWorkflow(yours);
+  const canFit = needsFit && !durable && front?.mechanic === true;
   const noSandbox = tab === "yours" && front?.sandbox === false;
 
   return (
@@ -237,7 +238,7 @@ export function BoxOffice() {
             {tab === "yours" && (
               <>
               {canFit && <button className="button" disabled={fitting || tooLong} onClick={rewrite}>{fitting ? "Rewriting..." : "Rewrite it to fit the test"}</button>}
-              <button className={`button ${canFit ? "plain" : ""}`} disabled={!yours.trim() || fitting || tooLong || exam.state === "running"} onClick={() => run(yours)}>
+              <button className={`button ${canFit ? "plain" : ""}`} disabled={!yours.trim() || fitting || tooLong || durable || exam.state === "running"} onClick={() => run(yours)}>
                 Send 100 buyers
               </button>
               </>
@@ -258,6 +259,12 @@ export function BoxOffice() {
           {tooLong && (
             <p className="notice" role="alert">
               This is {yours.length.toLocaleString("en")} characters. Paste only the checkout, up to {MAX_SOURCE.toLocaleString("en")}.
+            </p>
+          )}
+          {durable && (
+            <p className="notice" role="alert">
+              <b>This is a durable workflow.</b> It carries on after a stop, and these exams only know code that does not.
+              They would fail it for no reason. <b>Pull the plug</b>, at the top of this page, shows how a workflow behaves.
             </p>
           )}
           {notice && <p className="notice" role="alert">{notice}</p>}

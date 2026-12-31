@@ -84,3 +84,4 @@ export const lane = v.object({
 type Stored = Infer<typeof report>;
 export const toStored = (r: Report): Stored => r;
 export const fromStored = (r: Stored): Report => r;
+export type Attempt = Infer<typeof attempt>;

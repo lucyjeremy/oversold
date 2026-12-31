@@ -39,4 +39,7 @@ export const buySeat = defineWorkflow(components.workflow, { args: purchase }).h
   await step.runMutation(internal.seats.save, args);
 });
 
-After that, crash-test the function that starts it at https://judicious-hummingbird-296.convex.site`;
+Then test it with convex-test: let each step fail once, and let the payment fail every time. Check that the buyer paid at most once, and that nobody is left holding the seat.`;
+
+/** The exams know code that is gone after a stop. A durable workflow carries on, so they can't judge it. */
+export const isWorkflow = (source: string) => /defineWorkflow|WorkflowManager|convex-dev\/workflow/.test(source);

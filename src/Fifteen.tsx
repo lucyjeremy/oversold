@@ -58,12 +58,12 @@ export function Fifteen({ open, opened }: { open: (id: string) => Promise<void>;
           with nobody paid. One more is unclear, because our question was.
         </p>
         <p>
-          Green means that it recovers when Ana tries again. If she never comes back, all {EVIDENCE.length} can lock the seat or keep
-          her money, and so can our own answer. The simplest cure is a workflow, like the one above.
+          Green means that it recovers when Ana tries again. If she never comes back, every one of them can lock the seat or
+          keep her money, and so can our own answer. The simplest cure is a workflow, like the one above.
         </p>
         <p>
           We also ran the six ordinary routes exactly as they were written, on Postgres and without our examiner. All six broke there
-          too. It is a small sample from one day. <a href={`${REPO}/tree/main/evidence`}>Every question, answer and check</a>
+          too. It is a small sample from one day. Six of the questions were in a hurry, and no session could run its code. <a href={`${REPO}/tree/main/evidence`}>Every question, answer and check</a>
         </p>
         <p>
           <b>Can an AI repair them?</b> We gave the nine to another one, with three tries each. It fixed five. In five of the nine, a

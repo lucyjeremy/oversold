@@ -38,7 +38,7 @@ Everything is in [`convex/plug.ts`](convex/plug.ts), and the page shows both fun
 
 ## Fifteen AI checkouts
 
-We gave fresh Claude Code sessions a plain question on one day and kept every answer. Nothing was asked twice or left out. Six were asked for an ordinary route in Node, Postgres and Stripe. Nine got safe building blocks laid out for them, such as a compare-and-set and an idempotency key.
+We asked a small, a medium and a large model in fresh Claude Code sessions, on one day. Six of the fifteen questions said that we launch tonight and to keep it short, and three asked for production-ready code. Every session had to answer at once, without running anything. We kept every answer, and nothing was asked twice. Six were asked for an ordinary route in Node, Postgres and Stripe. Nine got safe building blocks laid out for them, such as a compare-and-set and an idempotency key.
 
 | Asked for | Two buyers, double click, declined card | Simulated crash in the middle |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ The unclear one lets the next buyer finish an abandoned purchase, and our questi
 
 So in this small sample the races are solved, and we say so. What is often missing is the moment when nobody is there to clean up.
 
-**The five that did not break count on Ana coming back.** If she never does, all 15 can lock the seat or keep somebody's money, and so can our own answer. [`evidence/never-returns.mjs`](evidence/never-returns.mjs) shows it. The next buyer's request could clean up after her, but none of the 15 does that. The simplest cure is something that carries on by itself: a workflow, like the one above, or a clean-up job.
+**The five that did not break count on Ana coming back.** If she never does, all five can lock the seat or keep her money. So can the nine that broke, the unclear one and our own answer. [`evidence/never-returns.mjs`](evidence/never-returns.mjs) shows it. The next buyer's request could clean up after her, but none of the 15 does that. The simplest cure is something that carries on by itself: a workflow, like the one above, or a clean-up job.
 
 For two of the five, every way the steps can go was tried. For the other three the search stopped at its limit, so the site says "No failure yet".
 
@@ -89,7 +89,7 @@ Then we stopped guessing. [`evidence/our-answer.mjs`](evidence/our-answer.mjs) m
 
 ## The mechanic
 
-Press **Let the AI try** under any failing checkout. A [Mastra](https://mastra.ai) agent gets the code and the replay of what broke, and writes a new version. That version takes all five exams in a Daytona sandbox. If it fails, the agent gets the new replay and tries again, up to three times. You watch each try arrive live, and the page has a link to share.
+Press **Let the AI try** under any failing checkout. A [Mastra](https://mastra.ai) agent gets the code and the replay of what broke, and writes a new version. That version takes all five exams in a Daytona sandbox. If it fails, the agent gets the new replay and tries again, up to three times. The loop is a [Convex workflow](convex/repairs.ts) that remembers every finished try, so a repair survives a stopped server as well. You watch each try arrive live, and the page has a link to share.
 
 The agent never decides whether it succeeded. It can say what it likes, but only the exams can turn a try green. If a try passes and the search did not finish, the page says "No failure yet".
 
@@ -113,9 +113,9 @@ The same kind of agent also helps you get in. Paste a checkout in TypeScript, Py
 
 | Partner | What it does here | Where to look |
 | --- | --- | --- |
-| [Convex](https://convex.dev) | It is the test subject and the server. **Pull the plug** runs one purchase as a plain action and as a durable workflow, and the live seat sells one seat through an action with a gap and through one mutation. It also runs sample exams, stores receipts and updates open pages live. Scheduled functions send the buyers, close exams that go silent, and clean up. Three components do real work: the workflow finishes a purchase after a stop, the rate limiter gives each visitor a fair share, and static hosting serves this site. | [`plug.ts`](convex/plug.ts), [`live.ts`](convex/live.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts), [`convex.config.ts`](convex/convex.config.ts) |
-| [Daytona](https://daytona.io) | On our server, every pasted checkout and every AI repair runs in a new Daytona sandbox with no network, which is deleted right after. | [`examRoom.ts`](convex/lib/examRoom.ts), [`sandbox.ts`](convex/sandbox.ts) |
-| [Mastra](https://mastra.ai) | Runs the mechanic: an agent inside a workflow that loops until the exams pass or three tries are used. A second agent fits pasted code to the exam. | [`mechanic.ts`](convex/mechanic.ts), [`shared/mechanic.ts`](shared/mechanic.ts) |
+| [Convex](https://convex.dev) | It is the test subject and the server. **Pull the plug** runs one purchase as a plain action and as a durable workflow, and the live seat sells one seat through an action with a gap and through one mutation. It also runs sample exams, stores receipts and updates open pages live. Scheduled functions send the buyers, close exams that go silent, and clean up. Three components do real work: the workflow finishes a purchase after a stop and runs the repairs, the rate limiter gives each visitor a fair share, and static hosting serves this site. | [`plug.ts`](convex/plug.ts), [`live.ts`](convex/live.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts), [`convex.config.ts`](convex/convex.config.ts) |
+| [Daytona](https://daytona.io) | On our server, every pasted checkout and every try of the AI runs in a new Daytona sandbox with no network, which is deleted right after. | [`examRoom.ts`](convex/lib/examRoom.ts), [`sandbox.ts`](convex/sandbox.ts) |
+| [Mastra](https://mastra.ai) | Runs the mechanic. Each try is a Mastra workflow with two steps: an agent writes, the sandbox examines. A second agent fits pasted code to the exam. | [`mechanic.ts`](convex/mechanic.ts), [`shared/mechanic.ts`](shared/mechanic.ts) |
 
 ## How it fits together
 
@@ -144,16 +144,17 @@ Your code runs in a Daytona sandbox. Most answers take a few seconds. If you get
 
 ## The prompt
 
-The **Copy the prompt** button gives you the text in [`src/copy.ts`](src/copy.ts). It asks your agent to keep your checkout's logic and its mistakes, and only change how it talks to the database.
+The **Copy a prompt for your own agent** button gives you the text in [`src/copy.ts`](src/copy.ts). It asks your agent to keep your checkout's logic and its mistakes, and only change how it talks to the database.
 
 <details>
 <summary>Show the prompt</summary>
 
 ```text
-Rewrite the checkout in this project as one plain JavaScript function so I can test it for race conditions at Oversold. Keep its logic and the order of its steps exactly as they are now, including any mistakes. Do not fix anything.
+Rewrite the checkout in this project as one plain JavaScript function so I can test it for race conditions at Oversold. Keep its logic and the order of its steps exactly as they are now, including any mistakes. Do not fix anything. Only use a transaction, compareAndSet or idempotencyKey where the code already has one.
 
 async function buy({ db, pay, buyer, seat, price, requestId }) { ... }
 
+- buyer, seat and requestId are strings. price is a number.
 - The seat is the row "seats/" + seat. It starts as { status: "free", buyer: null }.
 - await db.get(key) reads a row, or null.
 - await db.set(key, value) writes a row.
@@ -164,7 +165,7 @@ async function buy({ db, pay, buyer, seat, price, requestId }) { ... }
 - requestId is the same when one buyer double-clicks.
 - Return { ok: true } if the buyer has the seat, or { ok: false, reason } if not.
 
-Use only what is listed here: no imports, no fetch, no types. Only use a transaction, compareAndSet or idempotencyKey where my code already has one. Reply with the function only.
+Use only what is listed here: no imports, no fetch, no types. Reply with the function only.
 ```
 
 </details>
@@ -173,6 +174,7 @@ Use only what is listed here: no imports, no fetch, no types. Only use a transac
 
 - In the exams, the seat, the cards, the buyers and the crash are simulated. **Pull the plug** and the live seat use the real Convex database. No money is involved anywhere.
 - In **Pull the plug**, the stop is an error thrown inside the function, so the workflow tries again within a second or two. We do not switch off a machine. After a real machine failure the component looks for lost work once a minute, and picks up a job when it is five minutes old.
+- The exams can't judge a durable workflow. They know code that is gone after a stop, so even the workflow on our own page would be marked "Seat locked". The page tells you when you paste one.
 - You test a rewritten copy of your checkout. If the rewrite changes the logic, the verdict is about the rewrite.
 - Passing means that none of these five situations broke it. It does not prove that a checkout has no other bugs.
 - Each call runs on its own, as if on its own server, so a lock kept in a variable does not work here.

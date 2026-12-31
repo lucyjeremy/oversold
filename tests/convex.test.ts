@@ -3,13 +3,27 @@ import rateLimiter from "@convex-dev/rate-limiter/test";
 import workflow from "@convex-dev/workflow/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { v } from "convex/values";
 import { api, internal } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
+import { internalAction, type ActionCtx } from "../convex/_generated/server";
 import schema from "../convex/schema";
 import { runExam } from "../shared/engine";
 import { anaLost, anaPaid, ending } from "../shared/plug";
 import { sampleHandler, sampleSource } from "../shared/samples";
 
-const modules = import.meta.glob("../convex/**/*.ts");
+/** The real one needs an AI and a sandbox. A test can say what a try does. */
+type Try = (ctx: ActionCtx, args: { repairId: Id<"repairs">; n: number }) => Promise<boolean>;
+const mechanic: { attempt: Try } = { attempt: async () => true };
+const modules = {
+  ...import.meta.glob("../convex/**/*.ts"),
+  "../convex/mechanic.ts": async () => ({
+    attempt: internalAction({
+      args: { repairId: v.id("repairs"), n: v.number() },
+      handler: (ctx, args): Promise<boolean> => mechanic.attempt(ctx, args),
+    }),
+  }),
+};
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -22,6 +36,7 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  mechanic.attempt = async () => true;
 });
 
 test("a sample exam runs, is saved and is counted once", async () => {
@@ -172,21 +187,65 @@ test("a repair keeps every version, and a stopped one can't be changed", async (
   const t = setup();
   const slug = await t.mutation(api.repairs.start, { source: "x" });
   const repairId = await t.run(async (ctx) => (await ctx.db.query("repairs").first())!._id);
-  expect(await t.mutation(internal.repairs.begin, { repairId })).toEqual({ source: "x" });
-  expect(await t.mutation(internal.repairs.begin, { repairId })).toBeNull();
+  expect(await t.mutation(internal.repairs.begin, { repairId })).toEqual({ source: "x", attempts: [] });
 
   const report = await runExam(sampleHandler("nearly-right"));
-  await t.mutation(internal.repairs.addAttempt, { repairId, attempt: { code: "x", note: null, report } });
+  await t.mutation(internal.repairs.addAttempt, { repairId, n: 0, attempt: { code: "x", note: null, report } });
+  // A try that was already saved is not saved twice.
+  await t.mutation(internal.repairs.addAttempt, { repairId, n: 0, attempt: { code: "x again", note: null, report } });
   await expect(
-    t.mutation(internal.repairs.addAttempt, { repairId, attempt: { code: "y", note: null, report: { ...report, passed: true } } }),
+    t.mutation(internal.repairs.addAttempt, { repairId, n: 1, attempt: { code: "y", note: null, report: { ...report, passed: true } } }),
   ).rejects.toThrow("contradicts");
   await t.mutation(internal.repairs.fail, { repairId, error: "Stopped." });
-  await t.mutation(internal.repairs.addAttempt, { repairId, attempt: { code: "z", note: null, error: "late" } });
+  await t.mutation(internal.repairs.addAttempt, { repairId, n: 1, attempt: { code: "z", note: null, error: "late" } });
   await t.mutation(internal.repairs.finish, { repairId });
   const seen = await t.query(api.repairs.get, { slug });
   expect(seen).toMatchObject({ status: "failed", error: "Stopped." });
   expect(seen!.attempts.map((a) => a.code)).toEqual(["x"]);
+  expect(await t.mutation(internal.repairs.begin, { repairId })).toBeNull();
 });
+
+test("a repair goes on after its server stopped, and does not repeat a finished try", async () => {
+  vi.useRealTimers();
+  withMechanic();
+  const t = setup();
+  const good = await runExam(sampleHandler("box-office"));
+  const bad = await runExam(sampleHandler("nearly-right"));
+  const asked: number[] = [];
+  mechanic.attempt = async (ctx, { repairId, n }) => {
+    asked.push(n);
+    await ctx.runMutation(internal.repairs.begin, { repairId });
+    await ctx.runMutation(internal.repairs.addAttempt, { repairId, n, attempt: { code: `try ${n}`, note: null, report: n === 2 ? good : bad } });
+    // The first server stops right after it saved its work.
+    if (n === 1 && asked.filter((x) => x === 1).length === 1) throw new Error("The server stopped.");
+    return n === 2;
+  };
+  const slug = await t.mutation(api.repairs.start, { source: "x" });
+  const seen = await vi.waitFor(async () => {
+    await t.finishInProgressScheduledFunctions().catch(() => {});
+    const now = (await t.query(api.repairs.get, { slug }))!;
+    if (now.status !== "done") throw new Error("not yet");
+    return now;
+  }, { timeout: 40_000, interval: 200 });
+  expect(asked).toEqual([0, 1, 1, 2]);
+  expect(seen.attempts.map((a) => a.code)).toEqual(["try 0", "try 1", "try 2"]);
+}, 60_000);
+
+test("a repair that never works ends with a message", async () => {
+  vi.useRealTimers();
+  withMechanic();
+  const t = setup();
+  mechanic.attempt = async (ctx, { repairId }) => {
+    await ctx.runMutation(internal.repairs.begin, { repairId });
+    await ctx.runMutation(internal.repairs.setTrouble, { repairId, error: "The AI did not answer." });
+    throw new Error("busy");
+  };
+  const slug = await t.mutation(api.repairs.start, { source: "x" });
+  await vi.waitFor(async () => {
+    await t.finishInProgressScheduledFunctions().catch(() => {});
+    expect(await t.query(api.repairs.get, { slug })).toMatchObject({ status: "failed", error: "The AI did not answer." });
+  }, { timeout: 40_000, interval: 200 });
+}, 60_000);
 
 test("a repair of one of the fifteen is found by its id, not by what the visitor sends", async () => {
   withMechanic();

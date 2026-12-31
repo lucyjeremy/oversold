@@ -1,9 +1,12 @@
 "use node";
 
 /**
- * The mechanic. A Mastra agent rewrites a checkout that failed, and the examiner marks the rewrite
- * in a Daytona sandbox. The agent never decides whether it succeeded. If the new code fails too, it
+ * The mechanic. A Mastra agent rewrites a checkout that failed, and the examiner marks the rewrite in
+ * a new Daytona sandbox. The agent never decides whether it succeeded. If the new code fails too, it
  * gets the exact ordering that broke it and tries again, up to three times.
+ *
+ * One call of `attempt` is one try. The loop around it is `mend` in repairs.ts, a Convex workflow, so
+ * a repair survives a stopped server as well.
  */
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { Mastra } from "@mastra/core";
@@ -16,92 +19,108 @@ import { describeFailure, FIT_INSTRUCTIONS, fitsTheTest, readAnswer, readsBuyerA
 import { internal } from "./_generated/api";
 import { env, action, internalAction } from "./_generated/server";
 import { openExamRoom, type Answer } from "./lib/examRoom";
-import { MAX_TRIES } from "./repairs";
+import type { Attempt } from "./lib/validators";
 
-/** `code` is the last version that could be run, and `problem` is what the examiner found in it. */
-const Work = z.object({ code: z.string(), problem: z.string(), slip: z.string(), tries: z.number(), done: z.boolean() });
+const Job = z.object({ code: z.string(), problem: z.string(), slip: z.string() });
+const Draft = z.object({ code: z.string(), note: z.string().nullable(), cutOff: z.boolean() });
+const Verdict = z.object({ holds: z.boolean() });
 
-export const repair = internalAction({
-  args: { repairId: v.id("repairs") },
-  returns: v.null(),
-  handler: async (ctx, { repairId }) => {
-    const job = await ctx.runMutation(internal.repairs.begin, { repairId });
-    if (!job) return null;
-    let room: Awaited<ReturnType<typeof openExamRoom>> | undefined;
+/** Marks the original (n = 0) or makes one try. True means that there is nothing left to do. */
+export const attempt = internalAction({
+  args: { repairId: v.id("repairs"), n: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, { repairId, n }): Promise<boolean> => {
+    const repair = await ctx.runMutation(internal.repairs.begin, { repairId });
+    if (!repair) return true;
+    // The server may have stopped after this try was marked. Then it must not be made twice.
+    const before = repair.attempts[n];
+    if (before) return before.report?.passed ?? false;
+
     let waitingFor = "The sandbox";
-    try {
-      const examine = async (code: string): Promise<Answer> => {
-        waitingFor = "The sandbox";
-        for (let attempt = 1; ; attempt++) {
-          try {
-            room ??= await openExamRoom(env.DAYTONA_API_KEY, 420);
-            return await room.examine(code);
-          } catch (error) {
-            await room?.close().catch(() => {});
-            room = undefined;
-            if (attempt === 2) throw error;
-          }
-        }
-      };
-      const mark = async (code: string, note: string | null) => {
-        const answer = await examine(code).catch(async (error: unknown) => {
-          const unmarked = { code, note, error: "The sandbox stopped before this version was marked." };
-          await ctx.runMutation(internal.repairs.addAttempt, { repairId, attempt: unmarked });
-          throw error;
-        });
-        await ctx.runMutation(internal.repairs.addAttempt, { repairId, attempt: { code, note, ...answer } });
-        return answer;
-      };
+    const save = (version: Attempt) => ctx.runMutation(internal.repairs.addAttempt, { repairId, n, attempt: version });
+    const mark = async (code: string, note: string | null) => {
+      waitingFor = "The sandbox";
+      const answer = await examine(code);
+      await save({ code, note, ...answer });
+      return "report" in answer && answer.report.passed;
+    };
 
-      const tryOnce = createStep({
-        id: "rewrite-and-examine",
-        inputSchema: Work,
-        outputSchema: Work,
-        execute: async ({ inputData: work, mastra }) => {
-          waitingFor = "The AI";
-          const slip = work.slip && `\n\nYour last answer could not be run, so start from the code above again. The problem was: ${work.slip}`;
+    const writeStep = createStep({
+      id: "write",
+      inputSchema: Job,
+      outputSchema: Draft,
+      execute: async ({ inputData: { code, problem, slip }, mastra }) => {
+        waitingFor = "The AI";
+        const again = slip && `\n\nYour last answer could not be run, so start from the code above again. The problem was: ${slip}`;
+        try {
           const written = await ask(
-            mastra.getAgent("mechanic"), `The checkout:\n\n\`\`\`js\n${work.code}\n\`\`\`\n\nWhat the examiner found:\n\n${work.problem}${slip}`,
-          ).catch((error: unknown) => {
-            if (error instanceof CutOff) return null;
-            throw error;
-          });
-          if (!written) {
-            const error = "This answer was cut off before the end.";
-            await ctx.runMutation(internal.repairs.addAttempt, { repairId, attempt: { code: "", note: null, error } });
-            return { ...work, slip: `${error} Write a shorter one.`, tries: work.tries + 1 };
-          }
-          const { code, note } = written;
-          await ctx.runMutation(internal.repairs.setStage, { repairId, stage: "testing" });
-          const answer = await mark(code, note);
-          const tries = work.tries + 1;
-          if ("error" in answer) return { ...work, slip: answer.error, tries };
-          return { code, problem: describeFailure(answer.report), slip: "", tries, done: answer.report.passed };
-        },
-      });
-      const untilItHolds = createWorkflow({ id: "repair-until-it-holds", inputSchema: Work, outputSchema: Work })
-        .dountil(tryOnce, async ({ inputData }) => inputData.done || inputData.tries >= MAX_TRIES)
-        .commit();
+            mastra.getAgent("mechanic"),
+            `The checkout:\n\n\`\`\`js\n${code}\n\`\`\`\n\nWhat the examiner found:\n\n${problem}${again}`,
+          );
+          return { ...written, cutOff: false };
+        } catch (error) {
+          if (error instanceof CutOff) return { code: "", note: null, cutOff: true };
+          throw error;
+        }
+      },
+    });
+    const examineStep = createStep({
+      id: "examine",
+      inputSchema: Draft,
+      outputSchema: Verdict,
+      execute: async ({ inputData: { code, note, cutOff } }) => {
+        if (cutOff) {
+          await save({ code, note, error: "This answer was cut off before the end. Write a shorter one." });
+          return { holds: false };
+        }
+        await ctx.runMutation(internal.repairs.setStage, { repairId, stage: "testing" });
+        return { holds: await mark(code, note) };
+      },
+    });
+    const oneTry = createWorkflow({ id: "one-try", inputSchema: Job, outputSchema: Verdict })
+      .then(writeStep).then(examineStep).commit();
 
-      const original = await mark(job.source, null);
-      if ("error" in original || !original.report.passed) {
-        const problem = "error" in original ? original.error : describeFailure(original.report);
-        const mastra = new Mastra({ agents: agents(), workflows: { untilItHolds } });
-        const run = await mastra.getWorkflow("untilItHolds").createRun();
-        const result = await run.start({ inputData: { code: job.source, problem, slip: "", tries: 0, done: false } });
-        if (result.status !== "success") throw result.status === "failed" ? result.error : new Error(result.status);
-      }
-      await ctx.runMutation(internal.repairs.finish, { repairId });
+    try {
+      if (n === 0) return await mark(repair.source, null);
+      const mastra = new Mastra({ agents: agents(), workflows: { oneTry } });
+      const run = await mastra.getWorkflow("oneTry").createRun();
+      const result = await run.start({ inputData: jobFor(repair.source, repair.attempts) });
+      if (result.status !== "success") throw result.status === "failed" ? result.error : new Error(result.status);
+      return result.result.holds;
     } catch (error) {
-      console.error("repair failed", error);
+      console.error("repair try failed", error);
       const why = waitingFor === "The AI" ? "It runs on a free quota and may be busy." : "Nothing is wrong with your code.";
-      await ctx.runMutation(internal.repairs.fail, { repairId, error: `${waitingFor} did not answer. ${why} Try again in a few minutes.` });
-    } finally {
-      await room?.close();
+      await ctx.runMutation(internal.repairs.setTrouble, { repairId, error: `${waitingFor} did not answer. ${why} Try again in a few minutes.` });
+      throw error;
     }
-    return null;
   },
 });
+
+/** One exam in a sandbox of its own, with a second chance if the sandbox dies. */
+async function examine(code: string): Promise<Answer> {
+  for (let chance = 1; ; chance++) {
+    let room: Awaited<ReturnType<typeof openExamRoom>> | undefined;
+    try {
+      room = await openExamRoom(env.DAYTONA_API_KEY);
+      return await room.examine(code);
+    } catch (error) {
+      if (chance === 2) throw error;
+    } finally {
+      await room?.close().catch(() => {});
+    }
+  }
+}
+
+/** The agent works on the last version that could be run, with what the examiner found in it. */
+function jobFor(source: string, attempts: Attempt[]) {
+  const ran = attempts.filter((a) => a.report).at(-1);
+  const last = attempts.at(-1);
+  return {
+    code: ran?.code ?? source,
+    problem: ran?.report ? describeFailure(ran.report) : attempts[0]?.error ?? "",
+    slip: attempts.length > 1 ? last?.error ?? "" : "",
+  };
+}
 
 function agent(id: string, instructions: string) {
   const provider = createOpenAICompatible({

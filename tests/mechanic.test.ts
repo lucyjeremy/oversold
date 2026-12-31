@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { PROMPT } from "../src/copy";
 import { expect, test } from "vitest";
 import { compile } from "../shared/compile";
 import { runExam } from "../shared/engine";
@@ -36,4 +38,8 @@ test("a checkout that only fails the crowd still gets a description", async () =
   const report = await runExam(compile(sampleSource("box-office")));
   const crowd = { ...report.crowd, winners: ["Ana 1", "Ben 1"] };
   expect(describeFailure({ ...report, passed: false, crowd })).toContain("2 were told the seat is theirs");
+});
+
+test("the README shows the prompt that the button copies", () => {
+  expect(readFileSync("README.md", "utf8")).toContain(PROMPT);
 });
