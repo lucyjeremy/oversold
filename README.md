@@ -8,7 +8,7 @@ We asked Claude Code for 15 checkouts. All 15 survived two buyers at once. Then 
 
 Oversold crash-tests the checkout your AI wrote. It sends 100 buyers at one seat, tries the ways their clicks can land, simulates a server crash between any two steps, and shows you the simplest way it goes wrong. Then an AI gets three tries to fix it, and plain code marks every try.
 
-**[Try it live](https://judicious-hummingbird-296.convex.site)**. No sign-up. **[Watch the demo](https://judicious-hummingbird-296.convex.site/oversold-demo.mp4)** (71 seconds, with captions).
+**[Try it live](https://judicious-hummingbird-296.convex.site)**. No sign-up. **[Watch the demo](https://judicious-hummingbird-296.convex.site/oversold-demo.mp4)** (76 seconds, with voice and captions).
 
 Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io) and [Mastra](https://mastra.ai). [Build log](hackathon.md).
 
@@ -208,4 +208,4 @@ To put it online, run `npm run deploy`.
 
 ## License
 
-[MIT](LICENSE). The Build Break skill in `.claude/skills/buildbreak` belongs to its authors and has its own MIT license.
+[MIT](LICENSE). The voice in the demo video was made with [ElevenLabs](https://elevenlabs.io). The Build Break skill in `.claude/skills/buildbreak` belongs to its authors and has its own MIT license.
