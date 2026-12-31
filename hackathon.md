@@ -50,5 +50,5 @@ Two verdicts against the fifteen were unfair and were our fault. The simulated d
 
 Added the mechanic. A Mastra agent rewrites a failing checkout, and each version takes the five exams in a Daytona sandbox while the page updates live. In three of its first four runs on the live site, the first answer failed an exam. On one of the fifteen, the first answer locked the seat, the second gave a seat away for free, and the third held up. A second agent fits pasted code in any language to the exam. Convex features: Node actions, scheduled functions, realtime queries, indexes (`convex/mechanic.ts`, `convex/repairs.ts`, `src/FixPage.tsx`).
 
-### 2026-12-31 - working tree
+### 2026-12-31 - 69ce149
 Removed the optional Sentry reporting. It was never connected on the live site, and code that nobody runs does not belong here (`convex/convex.config.ts`, `src/main.tsx`).
