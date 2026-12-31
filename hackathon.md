@@ -108,7 +108,7 @@ The same four judges and one bug hunter went through the new front page. All of 
 - You can buy in the shop that the Mastra agent repaired and the Daytona sandbox passed. The seat is still gone, but you get your money back.
 - The buttons fit on a small laptop, before and after the game.
 
-### 2026-12-31 - HASH
+### 2026-12-31 - 080d65d
 A third round with the same judges. Four of four said the same thing: nothing on the page is about the visitor's own work. Now every game ends with **Would your own checkout do this?** It copies a question for your coding agent, which finds the line where a stop hurts and who cleans up (`src/copy.ts`). We tried it on one of the fifteen routes, and it found the line, the missing webhook and a case that we had not listed.
 
 The judges also caught four false statements, and all of them are gone:
