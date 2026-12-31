@@ -168,14 +168,15 @@ export const tidy = internalMutation({
 
 /**
  * We run this after a deploy: `npx convex run repairs:warm '{"ids": ["stack-small-plain"]}'`.
- * It prepares shared repairs one at a time, so that a visitor finds one that is ready.
+ * It prepares shared repairs one at a time, so that a visitor finds one that is ready. `inHours` waits
+ * until the free AI has a new day.
  */
 export const warm = internalMutation({
-  args: { ids: v.array(v.string()) },
+  args: { ids: v.array(v.string()), inHours: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { ids }) => {
+  handler: async (ctx, { ids, inHours = 0 }) => {
     for (const [i, id] of ids.entries()) {
-      if (known(id) !== undefined) await ctx.scheduler.runAfter(i * 80_000, internal.repairs.prepare, { sampleId: id });
+      if (known(id) !== undefined) await ctx.scheduler.runAfter(inHours * 60 * 60 * 1000 + i * 80_000, internal.repairs.prepare, { sampleId: id });
     }
     return null;
   },

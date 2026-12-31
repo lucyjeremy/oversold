@@ -13,11 +13,11 @@
 - **Auth:** none
 - **AI models:** openai/gpt-oss-120b on Groq
 - **Started:** 2026-12-31T12:27:44Z
-- **Last updated:** 2026-12-31T15:15:19Z
+- **Last updated:** 2026-12-31T15:57:53Z
 
 ## Review it in two minutes
 
-1. Open the live app and press **Pull the plug**. The same purchase stops at the same moment twice in the real Convex database: a plain action loses Ana's $80, and a workflow carries on and charges her once.
+1. Open the live app and press **Pull the plug**. The same purchase stops at the same moment twice in the real Convex database: a plain action loses Ana's $80, and a workflow carries on and charges her once. Below you see both functions, with the line where they stopped.
 2. Press the first red tile. It is a checkout that Claude Code wrote, and the replay shows where the money goes.
 3. Open [a recorded repair](https://judicious-hummingbird-296.convex.site/fix/3ku8k8h9ik4n). The first try locks the seat, the second gives a seat away for free, and the third has not broken in anything we tried.
 4. Read `convex/lib/judge.ts` (the whole verdict), `convex/plug.ts` and `convex/mechanic.ts`.
@@ -31,13 +31,15 @@ A load test finds a race if the timing happens to line up. Here every database a
 | What | Result | Run it |
 | --- | --- | --- |
 | 15 Claude Code checkouts, two buyers, double click, declined card | 0 of 15 break | `npm run generate` |
-| The same 15, simulated crash in the middle | 9 break: 6 lock the seat, 3 lose the money. 1 more is unclear and not counted | `npm run generate` |
+| The same 15, simulated crash in the middle | 9 break, and 8 of those can take the money and refuse the seat. 1 more is unclear and not counted | `npm test` |
 | The same 15, if the buyer never comes back | 15 of 15 break, and so does our own answer | `node evidence/never-returns.mjs` |
-| The 6 ordinary routes as they were written, on Postgres (PGlite), without our examiner | 6 of 6 break the same way | `node evidence/crash-originals.mjs` |
-| Pull the plug, all four moments, plain action and workflow | The workflow charges once every time | `npm test` |
-| Verdicts, ordering counts, Convex functions, sandbox program | 60 tests | `npm test` |
+| The 6 ordinary routes as they were written, on Postgres (PGlite), without our examiner | 6 of 6 break | `node evidence/crash-originals.mjs` |
+| Pull the plug, all three moments, and a payment that never works | The workflow charges once or gives the seat back | `npm test` |
+| Our own answer, every situation with 2 or 3 clicks | 0 of 312 break it, in 280,128 orderings | `node evidence/attack-our-answer.mjs` |
+| An AI repairing the 9 broken ones, three tries each | 5 repaired, and 7 first answers failed | `evidence/repairs.json`, `npm test` |
+| Verdicts, ordering counts, Convex functions, sandbox program | 67 tests | `npm test` |
 
-Our own model answer was wrong twice. Both times we fixed it, added the missing case to the exams, and kept a test for it.
+Our own model answer was wrong three times, each time in a situation that the exams did not have. We added each one, and then a script that makes all the situations we did not think of.
 
 ## Partner evidence
 
@@ -87,3 +89,16 @@ Corrected our own claims. The crash in the exams is simulated, the Postgres chec
 
 ### 2026-12-31 - 41aa205
 Ran all four moments on the live site. The workflow side took nine seconds, so its mutations now run inline and it ends in about five. Shared repairs are prepared after a deploy, so that visitors don't wait for the AI's daily quota (`convex/plug.ts`, `convex/repairs.ts`).
+
+### 2026-12-31 - 41d1e8b
+Recording the new demo showed a bug that visitors would hit as well: after opening one of the fifteen, **Test your own checkout** still showed the AI's code. Now the box is empty, or holds what you had pasted before (`src/BoxOffice.tsx`).
+
+### 2026-12-31 - 975848d
+Three independent reviews tried to break the new version, and all three were right about something.
+
+- The model answer was wrong again, when one of two clicks is declined. Fixed it by giving each hold one request and one payment. A new script attacks it with all 312 situations of two or three clicks (`shared/samples/box-office.js`, `evidence/attack-our-answer.mjs`).
+- In **Pull the plug**, Ana's refusal was a fixed line. Now her second try runs the same function again. The workflow had no way out when the payment never works, and would have locked the seat like the checkouts we criticise. Now it gives the seat back (`convex/plug.ts`).
+- Three green tiles said "Holds" although the search had not finished. They say "No failure yet" now. The crash replay always shows the stop (`shared/engine.ts`, `src/Fifteen.tsx`).
+- The live sale ran about eight buyers at a time, because each was its own scheduled job. Thirty at once sell the seat up to 30 times through the careless path, and still once through the mutation (`convex/live.ts`).
+
+Ran the mechanic on the nine broken checkouts. It repaired five. For five of the nine, a try that fixed the crash gave a seat away for free (`evidence/repairs.json`).

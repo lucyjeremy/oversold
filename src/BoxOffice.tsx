@@ -274,7 +274,7 @@ export function BoxOffice() {
           <>
             {stale && <p className="notice">You changed the code. Send the buyers again to see the new result.</p>}
             <Results
-              report={result} play={play} lead={tile ? "crash" : undefined}
+              report={result} play={tile ? play : 0} lead={tile ? "crash" : undefined}
               about={tile && (
                 <div className="whose">
                   <p>
