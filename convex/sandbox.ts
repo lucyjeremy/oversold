@@ -24,7 +24,14 @@ export const run = internalAction({
     let sandbox;
     try {
       sandbox = await daytona.v0.create(
-        { language: "javascript", networkBlockAll: true, ephemeral: true, autoStopInterval: 2, labels: { app: "oversold" } },
+        {
+          language: "javascript",
+          networkBlockAll: true,
+          ephemeral: true,
+          autoStopInterval: 2,
+          ttlMinutes: 5,
+          labels: { app: "oversold" },
+        },
         { timeout: 60 },
       );
       await sandbox.fs.uploadFile(Buffer.from(SANDBOX_PROGRAM), "program.cjs");
@@ -48,7 +55,7 @@ export const run = internalAction({
       console.error("sandbox exam failed", error);
       await fail("The sandbox did not answer. Try again in a minute.");
     } finally {
-      // It is ephemeral with a two-minute auto-stop, so a failed delete cleans itself up.
+      // It stops when idle and has a five-minute lifetime, so a failed delete cleans itself up.
       await sandbox?.delete().catch((error: unknown) => console.warn("sandbox delete failed", error));
     }
     return null;
