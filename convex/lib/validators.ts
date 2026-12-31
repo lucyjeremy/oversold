@@ -62,7 +62,7 @@ export const attempt = v.object({
 
 /** A game about the last seat: who is at the counter, and what the database saw them do. */
 export const role = v.union(v.literal("first"), v.literal("second"));
-export const gameMode = v.union(v.literal("robbed"), v.literal("thief"), v.literal("friend"));
+export const gameMode = v.union(v.literal("robbed"), v.literal("race"), v.literal("thief"), v.literal("friend"));
 export const line = v.object({
   who: role,
   /** Whose name is on the seat after this. */
@@ -74,9 +74,10 @@ export const line = v.object({
 });
 /** The shop that can't be robbed: what a step can do, and what the page can show. */
 export const cureStep = v.union(
-  v.literal("back"), v.literal("held"), v.literal("charged"), v.literal("saved"), v.literal("told"), v.literal("given back"),
+  v.literal("back"), v.literal("held"), v.literal("charged"), v.literal("saved"), v.literal("told"),
+  v.literal("cancelled"), v.literal("given back"), v.literal("ben"),
 );
-export const cureLine = v.union(cureStep, v.literal("presses"), v.literal("stopped"), v.literal("same payment"));
+export const cureLine = v.union(cureStep, v.literal("presses"), v.literal("stopped"), v.literal("same payment"), v.literal("ben refused"));
 
 // The stored shape and the examiner's shape must stay the same type, in both directions.
 type Stored = Infer<typeof report>;

@@ -13,13 +13,13 @@
 - **Auth:** none. A game has one secret per player, and the live query never returns it
 - **AI models:** openai/gpt-oss-120b on Groq (repairs). The fifteen shops were written by Claude Code
 - **Started:** 2026-12-31T12:27:44Z
-- **Last updated:** 2026-12-31T17:50:17Z
+- **Last updated:** 2026-12-31T18:23:14Z
 
 ## Review it in two minutes
 
 1. Open the live app and press **Buy seat A1**. Eight seconds later you have paid and Ben has your seat. The shop is real AI code, and every step of it is a transaction in the Convex database.
-2. Press **Now you hold the plug** and take the seat from Ana, our bot. **Do it to a friend** plays the same game on two phones.
-3. Scroll to the shop you can't rob, and pull its plug as often as you like.
+2. Press **Now you hold the plug** and take the seat from Ana, our bot. **Rob a friend** plays the same game on two phones, with a score. **Race Ben for it** is a fair race.
+3. Press **The shop that can't lose it**. Buy there, and pull its plug up to eight times while Ben tries to get in.
 4. Read `convex/buy.ts` (a stranger's code on a live database, with a server that can die between any two calls), `convex/cure.ts` (the workflow) and `convex/lib/judge.ts` (the verdict, with no AI in it).
 
 ## Checked, not claimed
@@ -27,8 +27,8 @@
 | What | Result | Run it |
 | --- | --- | --- |
 | Buying in all 15 shops on Convex, with a stop | 9 end red, 5 give you the seat, 1 is unclear because of our question | `npm test` |
-| The plug at every moment, two friends, strangers, spectators | Every ending is what the database says | `npm test` |
-| The workflow, stopped 8 times, and a payment that never works | One charge, or the seat is given back | `npm test` |
+| The plug at every moment, two friends who press at once, the race both ways, strangers, spectators | Every ending is what the database says | `npm test` |
+| The workflow, stopped 8 times, with Ben at the door, a dead card, and a payment whose answer is lost | One charge, or the payment is cancelled and the seat is free again | `npm test` |
 | 20 games at once on the live site | All 20 ended right, the slowest after 4.2 seconds | by hand |
 | The same 15 in a simulation of every ordering | 0 break with two buyers, a double click or a declined card. 9 break in a crash | `npm run generate` |
 | The 6 ordinary routes as they were written, on Postgres (PGlite) | 6 of 6 break | `node evidence/crash-originals.mjs` |
@@ -36,7 +36,7 @@
 | Our own answer, every situation with 2 or 3 clicks | 0 of 312 break it, in 280,128 orderings | `node evidence/our-answer.mjs` |
 | An AI repairing the 9 broken shops, three tries each | 5 repaired, and 7 first answers failed | `npm test` |
 
-71 tests run on every push.
+78 tests run on every push.
 
 ## Partner evidence
 
@@ -80,16 +80,16 @@ Recording the demo showed that a visitor's own code box still held the AI's code
 Three independent reviews tried to break the new version, and all three were right about something.
 
 - The model answer was wrong again, when one of two clicks is declined. Fixed it by giving each hold one request and one payment. A new script attacks it with all 312 situations of two or three clicks (`shared/samples/box-office.js`, `evidence/our-answer.mjs`).
-- In **Pull the plug**, Ana's refusal was a fixed line. Now her second try runs the same function again. The workflow had no way out when the payment never works, and would have locked the seat like the checkouts we criticise. Now it gives the seat back (`convex/plug.ts`).
-- Three green tiles said "Holds" although the search had not finished. They say "No failure yet" now. The crash replay always shows the stop (`shared/engine.ts`, `src/Fifteen.tsx`).
-- The live sale ran about eight buyers at a time, because each was its own scheduled job. Thirty at once sell the seat up to 30 times through the careless path, and still once through the mutation (`convex/live.ts`).
+- In **Pull the plug**, Ana's refusal was a fixed line. Now her second try runs the same function again. The workflow had no way out when the payment never works, and would have locked the seat like the checkouts we criticise. Now it gives the seat back (`convex/plug.ts`, now `convex/cure.ts`).
+- Three green tiles said "Holds" although the search had not finished. They say "No failure yet" now. The crash replay always shows the stop (`shared/engine.ts`, `src/Fifteen.tsx`, now `src/Doors.tsx`).
+- The live sale ran about eight buyers at a time, because each was its own scheduled job. Thirty at once sell the seat up to 30 times through the careless path, and still once through the mutation (`convex/live.ts`, since removed).
 
 Ran the mechanic on the nine broken checkouts. It repaired five. For five of the nine, a try that fixed the crash gave a seat away for free (`evidence/repairs.json`).
 
 ### 2026-12-31 - ffea9f7
 A last jury found the irony: we tell people to survive a stopped server, and our own AI repair was one long action that did not. Now it is a Convex workflow that remembers every finished try, and each try gets its own Daytona sandbox. A test stops the server right after a try was saved, and the repair goes on without repeating it (`convex/repairs.ts`, `convex/mechanic.ts`, `tests/convex.test.ts`).
 
-The exams can't judge a durable workflow, because they only know code that is gone after a stop. The page says so now instead of failing one (`src/BoxOffice.tsx`). The README also says how we asked for the fifteen: six of the questions were in a hurry, and no session could run its code.
+The exams can't judge a durable workflow, because they only know code that is gone after a stop. The page says so now instead of failing one (`src/BoxOffice.tsx`, now `src/TestPage.tsx`). The README also says how we asked for the fifteen: six of the questions were in a hurry, and no session could run its code.
 
 ### 2026-12-31 - 6843488
 Four new judges compared the app with the strongest entries of the week, and all four named the same gap: the best minute happened to Ana, not to the visitor. So we rebuilt the front page. You buy, you pay, and you lose the seat.

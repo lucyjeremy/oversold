@@ -1,11 +1,11 @@
-import type { ReactNode } from "react";
+import type { Role } from "../shared/game";
 
 /** The seat. Its name and its stamps are what the database says, nothing else. */
-export function Ticket({ name, stamps, mood, children }: {
+export function Ticket({ name, stamps, mood }: {
   name: string | null;
-  stamps: { text: string; tone: "paid" | "bad" | "good" }[];
-  mood?: "bad" | "good";
-  children?: ReactNode;
+  /** Everybody has a place for their stamp, so that nothing jumps when a second one comes. */
+  stamps: { text: string; side: Role }[];
+  mood?: "good";
 }) {
   return (
     <div className={`ticket-wrap ${mood ?? ""}`}>
@@ -22,9 +22,8 @@ export function Ticket({ name, stamps, mood, children }: {
           <span className="seat-top"><i>Row A, seat 1</i><i>No refunds</i></span>
         </div>
         <div className="seat-stub"><b>$80</b><span className="bars" /></div>
-        {stamps.map((s, i) => <span key={s.text} className={`stamp ${s.tone} s${i}`}>{s.text}</span>)}
+        {stamps.map((s) => <span key={s.text} className={`stamp ${s.side}`}>{s.text}</span>)}
       </div>
-      {children}
     </div>
   );
 }

@@ -245,4 +245,9 @@ footer { padding: 28px 0 48px; border-top: 2px solid var(--ink); font-size: 12px
   textarea { font-size: 16px; }
   .desk-actions { padding: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+.lab { display: grid; justify-items: start; gap: 20px; padding: 30px 0 34px; }
+.lab p { max-width: 70ch; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .stage.dark::after { display: none; }
+}

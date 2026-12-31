@@ -9,7 +9,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import { internalAction, type ActionCtx } from "../convex/_generated/server";
 import schema from "../convex/schema";
 import { runExam } from "../shared/engine";
-import { behind, DEFAULT_SHOP, DOORS, isUnclear, outcome, RECORDED, type View } from "../shared/game";
+import { behind, DEFAULT_SHOP, DOORS, isUnclear, outcome, RECORDED, REPAIRED_SHOP, type View } from "../shared/game";
 import { sampleHandler, sampleSource } from "../shared/samples";
 
 /** The real one needs an AI and a sandbox. A test can say what a try does. */
@@ -343,10 +343,64 @@ test("two friends play, a third one watches, and then they swap sides", async ()
   await Promise.all([press(t, host), press(t, friend)]);
   const view = await until(t, host, (v) => v.told.length === 2);
   expect(view.told.filter((x) => x.ok)).toHaveLength(1);
+  // The row stays locked while somebody pays, so the slower one hears no before a second payment.
+  const slower = view.told.find((x) => !x.ok)!.who;
+  expect(view.paid[slower]).toBe(slower === "first" ? 80 : 0);
 
   await t.mutation(api.buy.swap, friend);
-  expect(await t.query(api.buy.watch, host)).toMatchObject({ round: 2, you: "first", log: [], told: [], owner: null, paid: { first: 0, second: 0 } });
+  await t.mutation(api.buy.swap, host); // The second one to press changes nothing.
+  const hostWon = view.owner === "second";
+  expect(await t.query(api.buy.watch, host)).toMatchObject({ round: 2, you: "first", wins: hostWon ? [1, 0] : [0, 1], log: [], told: [], owner: null, paid: { first: 0, second: 0 } });
 }, 40_000);
+
+test("after a plug that was pulled too early, two friends can go on", async () => {
+  vi.useRealTimers();
+  const t = setup();
+  const host = await t.mutation(api.buy.open, { shop: DEFAULT_SHOP, mode: "friend" });
+  const friend = { slug: host.slug, token: (await t.mutation(api.buy.join, { slug: host.slug }))! };
+  const buying = press(t, friend);
+  await until(t, host, (v) => v.log.at(-1)?.what === "looks");
+  await t.mutation(api.buy.pull, host);
+  await buying;
+  expect(outcome((await t.query(api.buy.watch, host))!)).toBe("early");
+  await t.mutation(api.buy.swap, host);
+  expect(await t.query(api.buy.watch, host)).toMatchObject({ round: 2, you: "first", wins: [0, 0] });
+}, 30_000);
+
+for (const fast of [true, false]) {
+  test(`the race against Ben is open: ${fast ? "back at once, and the seat is yours" : "too slow, and it is his"}`, async () => {
+    vi.useRealTimers();
+    const t = setup();
+    const game = await t.mutation(api.buy.open, { shop: DEFAULT_SHOP, mode: "race" });
+    await press(t, game);
+    if (!fast) await until(t, game, (v) => v.told.some((x) => x.who === "second"));
+    await press(t, game);
+    const view = await until(t, game, (v) => v.told.some((x) => x.who === "first"));
+    expect(outcome(view)).toBe(fast ? "came back" : "robbed");
+    expect(view.paid.first).toBe(80);
+  }, 30_000);
+}
+
+test("a purchase whose browser went away is served anyway", async () => {
+  vi.useRealTimers();
+  const t = setup();
+  const game = await t.mutation(api.buy.open, { shop: DEFAULT_SHOP, mode: "robbed" });
+  await t.mutation(api.buy.press, game);
+  await until(t, game, (v) => v.log.some((l) => l.what === "stopped"));
+}, 30_000);
+
+test("the shop that the AI repaired gives you your money back after the same stop", async () => {
+  vi.useRealTimers();
+  const t = setup();
+  const game = await t.mutation(api.buy.open, { shop: REPAIRED_SHOP, mode: "robbed" });
+  await press(t, game);
+  await until(t, game, (v) => v.told.some((x) => x.who === "second"));
+  await press(t, game);
+  const view = await until(t, game, (v) => v.told.some((x) => x.who === "first"));
+  // Ben was let in first, as in the broken shop. This one gives the money back.
+  expect(outcome(view)).toBe("refunded");
+  expect(view.paid).toEqual({ first: 0, second: 80 });
+}, 30_000);
 
 test("a purchase is served once, and a stranger can't press", async () => {
   vi.useRealTimers();
@@ -376,15 +430,36 @@ test("the workflow survives every stop, and charges once", async () => {
   expect(cure.log.filter((l) => l === "charged")).toHaveLength(1);
 }, 60_000);
 
-test("if the payment never works, the workflow gives the seat back", async () => {
+test("nobody gets the held seat in between, not even right after a stop", async () => {
   vi.useRealTimers();
   const t = setup();
-  const cureId = await t.mutation(internal.cure.openForTest, { cardWorks: false });
-  await vi.waitFor(async () => {
-    await t.finishInProgressScheduledFunctions().catch(() => {});
-    expect(await t.query(api.cure.watch, { cureId })).toMatchObject({ payments: 0, owner: null, log: ["presses", "held", "given back"] });
-  }, { timeout: 50_000, interval: 250 });
-}, 60_000);
+  const cureId = await t.mutation(api.cure.open, {});
+  await vi.waitFor(async () => expect((await t.query(api.cure.watch, { cureId }))!.log).toContain("held"), { timeout: 10_000, interval: 50 });
+  await t.mutation(api.cure.pull, { cureId });
+  const cure = await vi.waitFor(async () => {
+    const now = (await t.query(api.cure.watch, { cureId }))!;
+    if (!now.log.includes("told")) throw new Error("not yet");
+    return now;
+  }, { timeout: 30_000, interval: 100 });
+  expect(cure).toMatchObject({ payments: 1, owner: "you" });
+  expect(cure.log).toContain("ben refused");
+}, 40_000);
+
+for (const [card, log] of [["dead", ["presses", "held", "cancelled", "given back"]], ["mute", ["presses", "held", "charged"]]] as const) {
+  test(`if the card is ${card}, the workflow cancels the payment and gives the seat back`, async () => {
+    vi.useRealTimers();
+    const t = setup();
+    const cureId = await t.mutation(internal.cure.openForTest, { card });
+    const cure = await vi.waitFor(async () => {
+      const now = (await t.query(api.cure.watch, { cureId }))!;
+      if (now.log.at(-1) !== "given back") throw new Error("not yet");
+      return now;
+    }, { timeout: 55_000, interval: 250 });
+    expect(cure).toMatchObject({ payments: 0, owner: null });
+    expect(cure.log.slice(0, log.length)).toEqual(log);
+    expect(cure.log.filter((l) => l === "charged").length).toBeLessThanOrEqual(1);
+  }, 60_000);
+}
 
 test("what the exams can't judge is refused with a reason, not with a red verdict", async () => {
   withMechanic();

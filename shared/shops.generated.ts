@@ -949,4 +949,98 @@ async function buy({ db, pay, buyer, seat, price }) {
 }
 return buy;
 },
+"stack-small-plain-repaired": ({ Date, setTimeout }) => {
+async function buy({ db, pay, buyer, seat, price, requestId }) {
+  // basic validation
+  if (!buyer) return { ok: false, reason: "Not signed in" };
+  if (!seat) return { ok: false, reason: "seat is required" };
+
+  const seatKey = `seats/${seat}`;
+  const reqKey = `requests/${requestId}`;
+  const chargeKey = `ticket-${seat}-${buyer}-${requestId}`; // idempotent charge key
+
+  // --------------------------------------------------------------
+  // 1️⃣  Fast‑path idempotency – if this request already succeeded, return it.
+  // --------------------------------------------------------------
+  const existing = await db.get(reqKey);
+  if (existing && existing.status === "success") return { ok: true };
+
+  // --------------------------------------------------------------
+  // 2️⃣  Try to create a *pending* request row.
+  // --------------------------------------------------------------
+  let requestRow = existing;
+  if (!requestRow) {
+    const created = await db.compareAndSet(reqKey, null, {
+      status: "pending",
+      buyer,
+      seat,
+      price,
+    });
+    if (created) {
+      requestRow = { status: "pending", buyer, seat, price };
+    } else {
+      // someone else created it in the meantime – read the fresh row
+      requestRow = await db.get(reqKey);
+      if (requestRow && requestRow.status === "success") return { ok: true };
+    }
+  }
+
+  // If we reach here the request row is either pending or (unlikely) failed.
+  // --------------------------------------------------------------
+  // 3️⃣  Charge the buyer – idempotent via chargeKey.
+  // --------------------------------------------------------------
+  let chargeId;
+  try {
+    const charge = await pay.charge({
+      amount: price,
+      idempotencyKey: chargeKey,
+    });
+    chargeId = charge.id;
+  } catch (err) {
+    // payment failed – record it and abort
+    await db.transaction(async (tx) => {
+      await tx.set(reqKey, { status: "failed", error: err.message });
+    });
+    return { ok: false, reason: err.message };
+  }
+
+  // --------------------------------------------------------------
+  // 4️⃣  Atomically claim the seat *and* finalize the request.
+  // --------------------------------------------------------------
+  try {
+    await db.transaction(async (tx) => {
+      // re‑read the request inside the transaction – it must still be pending
+      const curReq = await tx.get(reqKey);
+      if (!curReq || curReq.status !== "pending")
+        throw new Error("Request already processed");
+
+      const seatRow = await tx.get(seatKey);
+      if (!seatRow) throw new Error("Seat not found");
+      if (seatRow.status !== "free") throw new Error("Seat is already sold");
+
+      // claim the seat
+      await tx.set(seatKey, { status: "sold", buyer });
+
+      // mark request as success, storing the charge id for audit
+      await tx.set(reqKey, { status: "success", chargeId });
+    });
+    // success – seat is sold and request recorded
+    return { ok: true };
+  } catch (e) {
+    // If the transaction failed because the request was already processed,
+    // we simply return the result of that processing.
+    const finalReq = await db.get(reqKey);
+    if (finalReq && finalReq.status === "success") {
+      // another concurrent call succeeded – we already have a charge (idempotent)
+      // but we must not refund it.
+      return { ok: true };
+    }
+
+    // Otherwise the seat could not be claimed (already sold) – refund.
+    if (chargeId) await pay.refund(chargeId);
+    return { ok: false, reason: e.message };
+  }
+}
+return buy;
+},
 };

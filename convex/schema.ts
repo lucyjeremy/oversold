@@ -53,9 +53,13 @@ export default defineSchema({
     log: v.array(line),
     /** How far the clock of the shop has moved on. */
     hours: v.number(),
+    /** The purchase that has a transaction open. Everybody else waits. */
+    lock: v.union(v.id("runs"), v.null()),
     /** The secrets of the one or two people who play, and which of them is the first buyer. */
     tokens: v.array(v.string()),
     buyer: v.number(),
+    /** Rounds won, in the order of the tokens. */
+    wins: v.array(v.number()),
   }).index("by_slug", ["slug"]),
 
   /** One press of Buy: one server that runs the shop's code until it answers or dies. */
@@ -73,7 +77,8 @@ export default defineSchema({
     down: v.boolean(),
     stops: v.number(),
     payments: v.array(v.string()),
-    owner: v.union(v.literal("you"), v.null()),
-    cardWorks: v.boolean(),
+    owner: v.union(v.literal("you"), v.literal("ben"), v.null()),
+    /** For the tests: a card that never answers, or one that charges and never says so. */
+    card: v.union(v.literal("works"), v.literal("dead"), v.literal("mute")),
   }),
 });

@@ -4,10 +4,10 @@ import { AskMechanic } from "./AskMechanic";
 const TRIES = [
   { n: 1, text: "Locked the seat.", good: false },
   { n: 2, text: "Gave a seat away for free.", good: false },
-  { n: 3, text: "Passed all five exams.", good: true },
+  { n: 3, text: "No failure found.", good: true },
 ];
 
-export function Repair({ shop, number }: { shop: string; number: number }) {
+export function Repair({ shop, number, onBuy }: { shop: string; number: number; onBuy: () => void }) {
   return (
     <section className="repair">
       <h2>An AI got three tries to fix shop 1.</h2>
@@ -15,10 +15,11 @@ export function Repair({ shop, number }: { shop: string; number: number }) {
         {TRIES.map((t) => <li key={t.n} className={t.good ? "good" : "bad"}><i>Try {t.n}</i><b>{t.text}</b></li>)}
       </ol>
       <p>
-        A Mastra agent writes, a sealed Daytona sandbox runs it, and plain code decides. We gave it all nine broken shops. It fixed five.
+        A Mastra agent writes, a sealed Daytona sandbox runs it, and plain code decides. We gave it all nine broken shops, and five passed in the end.
       </p>
       <div className="choices">
-        <a className="button" href="/fix/3ku8k8h9ik4n">Watch the recording</a>
+        <button className="button" onClick={onBuy}>Buy from the repaired shop</button>
+        <a className="button ghost" href="/fix/3ku8k8h9ik4n">See all three tries</a>
         <AskMechanic source="" sampleId={shop} label={`Let the AI try shop ${number}`} />
       </div>
     </section>

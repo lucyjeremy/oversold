@@ -31,7 +31,7 @@
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
-  "description": "How many times does your checkout sell one seat?",
+  "description": "You buy the last seat from a shop that AI wrote. Your card is charged, the server dies, and the shop says it is sold.",
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "dev": "npm run generate && vite",

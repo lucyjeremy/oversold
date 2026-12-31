@@ -133,7 +133,6 @@ export function TestPage() {
         )}
       </main>
       <footer>
-        {front && front.exams > 0 && <p>{front.exams.toLocaleString("en")} receipts printed. {front.failed.toLocaleString("en")} checkouts failed.</p>}
         <p><a href="/">Back to the last seat</a></p>
       </footer>
     </>

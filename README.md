@@ -10,29 +10,33 @@ You buy the last seat. Your card is charged, the server dies, and the shop says 
 
 Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io) and [Mastra](https://mastra.ai). [Build log](hackathon.md).
 
-## Three things to try
+## Five things to try
 
 1. **Buy the seat.** It takes eight seconds to lose it.
-2. **Hold the plug yourself.** Stop the server after Ana has paid, and be faster than her. Or send a friend the link and do it to them.
-3. **Try to rob the shop you can't rob.** It is a Convex workflow. Pull its plug as often as you like.
+2. **Hold the plug yourself.** Stop the server after Ana has paid, and be faster than her. Or send a friend the link and rob them. The page keeps the score.
+3. **Race Ben.** The server dies again, but this time you can press right away, and nobody knows when he comes.
+4. **Pick a shop that you would trust.** Every door says how we asked for it.
+5. **Try to rob the shop you can't rob.** It is a Convex workflow. Pull its plug up to eight times, while Ben tries to get in.
 
 ## What is real here
 
 The shops are. Each of the fifteen is a function that Claude Code wrote, and it runs as it is stored in [`evidence/`](evidence). Every call that it makes, to its database or to the card, is one transaction in Convex. So a stop can land between any two of them, everybody who watches sees it live, and one transaction decides who was faster ([`convex/buy.ts`](convex/buy.ts)).
 
-The card is not real, and the stop is ours. When you buy, the server stops in the same transaction that records your payment. After that, the shop's next call never returns, as if the machine was gone.
+The card is not real, and the stop is ours. When you buy, the server stops in the same transaction that records your payment, or just before the payment in the one shop that breaks there. After that, the shop's next call never returns, as if the machine was gone. In the first game we also let Ben in before you, and the page says so. In the race he comes at a random moment, and you can win.
 
-Six of the fifteen were asked for as ordinary Node, Postgres and Stripe routes. An AI fitted those to this page and kept their mistakes. The originals break too, on Postgres ([how we checked](evidence/README.md)). The first shop is one of them. In that one you do get your seat if you come back before Ben, and the page says so.
+A transaction of a shop locks the seat, as a row lock does on Postgres. So when two people press at the same moment, the slower one waits and hears "sold" before a second payment.
 
-[`tests/convex.test.ts`](tests/convex.test.ts) buys in all fifteen shops, pulls the plug at every moment, and plays a round between two friends. On the live site, 20 games at once all ended as they should, the slowest after about four seconds.
+Six of the fifteen were asked for as ordinary Node, Postgres and Stripe routes. An AI fitted those to this page and kept their mistakes. The originals break too, on Postgres ([how we checked](evidence/README.md)). The first shop is one of them. In that one you do get your seat if you come back before Ben.
+
+[`tests/convex.test.ts`](tests/convex.test.ts) buys in all fifteen shops, pulls the plug at every moment, plays rounds between two friends, and tries the race both ways. On the live site, 20 games at once all ended as they should, the slowest after about four seconds.
 
 ## The shop you can't rob
 
 The same seat, sold by a durable [Convex workflow](https://www.convex.dev/components/workflow) ([`convex/cure.ts`](convex/cure.ts)). What saves it:
 
-- It holds the seat **before** it charges, so nobody gets in between.
+- It holds the seat **before** it charges, so nobody gets in between. Ben tries, right after your first stop.
 - It carries on by itself after a stop. Most of the broken shops hold the seat as well, but nothing carries on, so the seat stays locked for good.
-- It sends the same payment key every time, so a second try is not a second charge. If the payment never works, it gives the seat back.
+- It sends the same payment key every time, so a second try is not a second charge. If the payment never works, it cancels it first and then gives the seat back. That also covers a payment that went through while its answer got lost.
 
 A stop is an error thrown inside the function, so the workflow tries again within a second. After a real machine failure the component looks for lost work once a minute, and picks up a job when it is five minutes old.
 
@@ -53,11 +57,13 @@ What went wrong in the nine:
 
 The unclear one lets the next buyer finish an abandoned purchase, and our question never said whose card that would charge. That was our mistake, so we don't count it.
 
+**The parts matter more than the model.** All six shops that wrote their own Postgres and Stripe code broke. Of the nine that got safe parts, three did. Small, medium and large models are in both groups. It is a small sample, so take it as a hint.
+
 So in this small sample the races are solved, and we say so. What is often missing is the moment when nobody is there to clean up.
 
-**The five that did not break count on Ana coming back.** If she never does, all five can lock the seat or keep her money. So can the nine that broke, the unclear one and our own answer. [`evidence/never-returns.mjs`](evidence/never-returns.mjs) shows it. The next buyer's request could clean up after her, but none of the 15 does that. The simplest cure is something that carries on by itself: a workflow, like the one above, or a clean-up job.
+**The five that did not break count on Ana coming back.** If she never does, all five can lock the seat or keep her money. So can the nine that broke, the unclear one and our own answer. [`evidence/never-returns.mjs`](evidence/never-returns.mjs) shows it. The next buyer's request could clean up after her, but none of the 15 does that. None came with a payment webhook or a clean-up job either, although one of them names both in a comment. The simplest cure is something that carries on by itself: a workflow, like the one above, a webhook, or a clean-up job.
 
-For two of the five, every way the steps can go was tried. For the other three the search stopped at its limit, so the site says "No failure yet".
+For two of the five, every way the steps can go was tried. For the other three the search stopped at its limit, so we can't say that they always hold.
 
 **You don't have to trust our examiner on this.** [`evidence/crash-originals.mjs`](evidence/crash-originals.mjs) runs the six ordinary routes as they were written, with no rewrite and no examiner. It uses Postgres (PGlite, inside one Node process) and a stand-in for Stripe, and cuts the route off after every step. All six break there too. The nine others are marked by the examiner only, which runs them exactly as they were written.
 
@@ -95,7 +101,7 @@ Press **Let the AI try** under any failing checkout. A [Mastra](https://mastra.a
 
 The agent never decides whether it succeeded. It can say what it likes, but only the exams can turn a try green. If a try passes and the search did not finish, the page says "No failure yet".
 
-[Here is a real run](https://judicious-hummingbird-296.convex.site/fix/3ku8k8h9ik4n), on the first of the six ordinary routes. The first answer saves Ana's money but locks the seat for good. The second fixes that, and gives a seat away for free. The third has not broken in anything we tried. 
+[Here is a real run](https://judicious-hummingbird-296.convex.site/fix/3ku8k8h9ik4n), on the first of the six ordinary routes. The first answer saves Ana's money but locks the seat for good. The second fixes that, and gives a seat away for free. The third has not broken in anything we tried. You can buy in that repaired shop on the front page: the server dies at the same moment, Ben still gets the seat, and you get your money back.
 
 **It does not always win.** We gave it the nine broken checkouts, one run each, up to three tries. It repaired five. Its first answer failed for seven of the nine. And for five of the nine, a try that did fix the crash gave a seat away for free: two clicks shared one payment, the slower one refunded it, and Ana kept the seat. Every try is in [`evidence/repairs.json`](evidence/repairs.json), and a test marks them all again. The agent uses an open model, `gpt-oss-120b`. Since that run its instructions say that two charges with one key are one payment.
 
