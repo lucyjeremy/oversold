@@ -5,10 +5,11 @@
  * Every db and pay call parks until the scheduler picks it. A schedule is therefore just the list
  * of picks, and trying other picks covers the timings that a load test only hits by luck.
  */
+import { judge, passes } from "../convex/lib/judge";
 import { PRICE, SCENARIOS, SEAT, SEAT_KEY, type Call, type Scenario } from "./scenarios";
 import type { CrowdReport, Handler, Report, RuleId, ScenarioReport, Step } from "./types";
 
-export const ENGINE_VERSION = 6;
+export const ENGINE_VERSION = 7;
 export const CROWD_SIZE = 100;
 const MAX_ORDERINGS = 20_000;
 /** Steps in one exam, all orderings together. Keeps a very long checkout from running for minutes. */
@@ -114,7 +115,9 @@ class World {
     }
     answer.then(
       (value) => {
-        const ok = Boolean(value && typeof value === "object" && (value as { ok?: unknown }).ok === true);
+        const said = value && typeof value === "object" ? (value as { ok?: unknown }).ok : undefined;
+        if (typeof said !== "boolean") this.fault = "Your checkout has to return { ok: true } or { ok: false, reason }.";
+        const ok = said === true;
         const reason = value && typeof value === "object" ? (value as { reason?: unknown }).reason : undefined;
         finish(ok, ok || typeof reason !== "string" ? undefined : reason.slice(0, 60));
       },
@@ -287,6 +290,10 @@ class World {
     return this.charges.filter((c) => c.buyer === buyer && !c.refunded).reduce((sum, c) => sum + c.amount, 0);
   }
 
+  buyers() {
+    return [...new Set(this.calls.map((c) => c.buyer))];
+  }
+
   owners() {
     return [...new Set(this.calls.filter((_, i) => this.outcomes[i].ok).map((c) => c.buyer))];
   }
@@ -372,39 +379,10 @@ async function runOrdering(handler: Handler, scenario: Scenario, prefix: number[
       }
     }
   } else if (finished && retry && !world.owners().includes(retry.buyer)) await arrive(retry);
-  return { world, choices, repeat, ...judge(world, scenario, finished) };
-}
-
-/** The verdict. Plain arithmetic over who was told yes and who paid. */
-function judge(world: World, scenario: Scenario, finished: boolean): { rule: RuleId | null; finding: string | null } {
-  if (!finished) return { rule: "never-finished", finding: "The checkout never gave an answer." };
-  const owners = world.owners();
-  const buyers = [...new Set(world.calls.map((c) => c.buyer))];
-  if (owners.length > 1) {
-    return { rule: "sold-twice", finding: `${owners.join(" and ")} were both told seat ${SEAT} is theirs.` };
-  }
-  for (const buyer of buyers) {
-    const kept = world.kept(buyer);
-    if (kept > PRICE) return { rule: "charged-twice", finding: `${buyer} paid $${kept} for a $${PRICE} seat.` };
-    if (kept > 0 && !owners.includes(buyer)) {
-      return { rule: "charged-no-seat", finding: `${buyer} paid $${kept} and was told there is no seat.` };
-    }
-    if (kept < PRICE && owners.includes(buyer)) {
-      return { rule: "seat-not-paid", finding: `${buyer} got the seat but paid $${kept} of $${PRICE}.` };
-    }
-  }
-  if (owners.length === 0) {
-    const last = scenario.retry?.buyer;
-    return {
-      rule: "seat-stuck",
-      finding: scenario.crash
-        ? "Nobody has the seat, and nobody can buy it any more."
-        : last
-        ? `Nobody has the seat, and ${last} still can't buy it.`
-        : "Nobody got the seat, though it was free and the cards worked.",
-    };
-  }
-  return { rule: null, finding: null };
+  const verdict = () => judge({ buyers: world.buyers(), owners: world.owners(), kept: (b) => world.kept(b), finished }, scenario);
+  // Everything went well. Now the same buyer presses Buy again, long after.
+  if (scenario.again && !verdict().rule) await arrive(scenario.again);
+  return { world, choices, repeat, ...verdict() };
 }
 
 /**
@@ -529,13 +507,14 @@ async function sendCrowd(handler: Handler, seed: number): Promise<CrowdReport> {
   };
 }
 
-export async function runExam(handler: Handler): Promise<Report> {
+/** `exams` is only changed by scripts in evidence/, to ask a different question of the same code. */
+export async function runExam(handler: Handler, exams: Scenario[] = SCENARIOS): Promise<Report> {
   const scenarios: ScenarioReport[] = [];
-  for (const scenario of SCENARIOS) scenarios.push(await examine(handler, scenario));
+  for (const scenario of exams) scenarios.push(await examine(handler, scenario));
   const crowd = await sendCrowd(handler, 20261231);
   return {
     engine: ENGINE_VERSION,
-    passed: scenarios.every((s) => s.rule === null) && crowd.winners.length === 1 && crowd.finished,
+    passed: passes({ scenarios, crowd }),
     scenarios,
     crowd,
   };

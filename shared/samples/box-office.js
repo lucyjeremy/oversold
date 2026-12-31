@@ -1,23 +1,24 @@
 export async function buy({ db, pay, buyer, seat, price, requestId }) {
   // 1. Check and claim in one step.
-  const mine = await db.transaction(async (tx) => {
-    const row = await tx.get("seats/" + seat);
-    if (row.status !== "free" && row.buyer !== buyer) return false;
-    if (row.status === "free") {
-      await tx.set("seats/" + seat, { status: "held", buyer });
-    }
-    return true;
+  const row = await db.transaction(async (tx) => {
+    const now = await tx.get("seats/" + seat);
+    if (now.status !== "free") return now;
+    const hold = { status: "held", buyer, requestId };
+    await tx.set("seats/" + seat, hold);
+    return hold;
   });
-  if (!mine) return { ok: false, reason: "sold out" };
+  if (row.buyer !== buyer) return { ok: false, reason: "sold out" };
+  if (row.status === "sold") return { ok: true };
 
-  // 2. A second click sends the same key, so it is the same payment.
+  // 2. Every try for this hold sends its key, so it is one payment.
   try {
-    await pay.charge({ amount: price, idempotencyKey: requestId });
-  } catch {
-    // 3. No money, no seat. Put it back, but only if it is still ours to give.
+    await pay.charge({ amount: price, idempotencyKey: row.requestId });
+  } catch (error) {
+    // 3. Only a real no from the card frees the seat, and only while it is still ours to give.
+    if (error.code !== "card_declined") throw error;
     await db.transaction(async (tx) => {
-      const row = await tx.get("seats/" + seat);
-      if (row.status === "held" && row.buyer === buyer) {
+      const now = await tx.get("seats/" + seat);
+      if (now.status === "held" && now.requestId === row.requestId) {
         await tx.set("seats/" + seat, { status: "free", buyer: null });
       }
     });

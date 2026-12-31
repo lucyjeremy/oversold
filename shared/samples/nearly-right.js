@@ -3,12 +3,14 @@ export async function buy({ db, pay, buyer, seat, price, requestId }) {
   const mine = await db.transaction(async (tx) => {
     const row = await tx.get("seats/" + seat);
     if (row.status !== "free" && row.buyer !== buyer) return false;
+    if (row.status === "sold") return "sold";
     if (row.status === "free") {
       await tx.set("seats/" + seat, { status: "held", buyer });
     }
     return true;
   });
   if (!mine) return { ok: false, reason: "sold out" };
+  if (mine === "sold") return { ok: true };
 
   // 2. A second click sends the same key, so it is the same payment.
   try {

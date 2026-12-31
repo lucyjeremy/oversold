@@ -6,6 +6,7 @@
  * gets the exact ordering that broke it and tries again, up to three times.
  */
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { Mastra } from "@mastra/core";
 import { Agent } from "@mastra/core/agent";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { v } from "convex/values";
@@ -25,6 +26,9 @@ function agent(id: string, instructions: string) {
   });
   return new Agent({ id, name: id, instructions, model: provider.chatModel(env.AI_MODEL ?? "") });
 }
+
+/** Both agents, registered with Mastra. Built per run, because the key and the model can change. */
+const agents = () => ({ mechanic: agent("mechanic", REPAIR_INSTRUCTIONS), fitter: agent("fitter", FIT_INSTRUCTIONS) });
 
 class CutOff extends Error {}
 
@@ -77,16 +81,15 @@ export const repair = internalAction({
         return answer;
       };
 
-      const mechanic = agent("mechanic", REPAIR_INSTRUCTIONS);
       const tryOnce = createStep({
         id: "rewrite-and-examine",
         inputSchema: Work,
         outputSchema: Work,
-        execute: async ({ inputData: work }) => {
+        execute: async ({ inputData: work, mastra }) => {
           waitingFor = "The AI";
           const slip = work.slip && `\n\nYour last answer could not be run, so start from the code above again. The problem was: ${work.slip}`;
           const written = await ask(
-            mechanic, `The checkout:\n\n\`\`\`js\n${work.code}\n\`\`\`\n\nWhat the examiner found:\n\n${work.problem}${slip}`,
+            mastra.getAgent("mechanic"), `The checkout:\n\n\`\`\`js\n${work.code}\n\`\`\`\n\nWhat the examiner found:\n\n${work.problem}${slip}`,
           ).catch((error: unknown) => {
             if (error instanceof CutOff) return null;
             throw error;
@@ -111,7 +114,8 @@ export const repair = internalAction({
       const original = await mark(job.source, null);
       if ("error" in original || !original.report.passed) {
         const problem = "error" in original ? original.error : describeFailure(original.report);
-        const run = await untilItHolds.createRun();
+        const mastra = new Mastra({ agents: agents(), workflows: { untilItHolds } });
+        const run = await mastra.getWorkflow("untilItHolds").createRun();
         const result = await run.start({ inputData: { code: job.source, problem, slip: "", tries: 0, done: false } });
         if (result.status !== "success") throw result.status === "failed" ? result.error : new Error(result.status);
       }
@@ -135,7 +139,7 @@ export const fit = action({
     if (source.length > MAX_SOURCE) return { error: `Keep it under ${MAX_SOURCE} characters.` };
     await ctx.runMutation(internal.repairs.takeForFit, {});
     try {
-      const answer = await ask(agent("fitter", FIT_INSTRUCTIONS), `The code:\n\n\`\`\`\n${source}\n\`\`\``);
+      const answer = await ask(new Mastra({ agents: agents() }).getAgent("fitter"), `The code:\n\n\`\`\`\n${source}\n\`\`\``);
       if (!fitsTheTest(answer.code)) return { error: "The AI found no checkout in this. Paste the code that takes the payment and saves the sale." };
       return answer;
     } catch (error) {

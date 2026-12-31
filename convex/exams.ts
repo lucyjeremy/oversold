@@ -1,14 +1,13 @@
 import { ConvexError, v } from "convex/values";
 import { MAX_SOURCE } from "../shared/compile";
 import { runExam } from "../shared/engine";
-import { SCENARIOS } from "../shared/scenarios";
-import type { Report } from "../shared/types";
 import { isSample, sampleHandler, sampleSource } from "../shared/samples";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   env, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx,
 } from "./_generated/server";
+import { addsUp } from "./lib/judge";
 import { take } from "./lib/limits";
 import { report } from "./lib/validators";
 
@@ -120,15 +119,6 @@ export const finish = internalMutation({
     return null;
   },
 });
-
-/** A report from the sandbox was written next to untrusted code, so check that it holds together. */
-export function addsUp(report: Report) {
-  const everyExam =
-    report.scenarios.length === SCENARIOS.length && report.scenarios.every((s, i) => s.id === SCENARIOS[i].id);
-  const passed =
-    report.scenarios.every((s) => s.rule === null) && report.crowd.winners.length === 1 && report.crowd.finished;
-  return everyExam && report.passed === passed;
-}
 
 export const fail = internalMutation({
   args: { examId: v.id("exams"), error: v.string() },

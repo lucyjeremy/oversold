@@ -1,11 +1,13 @@
 import { ConvexError, v } from "convex/values";
+import evidence from "../evidence/ai-checkouts.json";
 import { MAX_SOURCE } from "../shared/compile";
 import { ENGINE_VERSION } from "../shared/engine";
 import { isSample, sampleSource } from "../shared/samples";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { env, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
-import { addsUp, newSlug } from "./exams";
+import { newSlug } from "./exams";
+import { addsUp } from "./lib/judge";
 import { take } from "./lib/limits";
 import { attempt, repairStage, repairStatus } from "./lib/validators";
 
@@ -14,14 +16,21 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export const mechanicIsOn = () => Boolean(env.AI_API_KEY && env.AI_MODEL && env.DAYTONA_API_KEY);
 
-/** A repair of one of our samples that worked is shared for two weeks, because the free AI has a daily limit. */
+/** The code behind a tab or a tile. It is looked up here, never taken from the visitor. */
+const known = (id: string) => (isSample(id) ? sampleSource(id) : evidence.answers.find((a) => a.id === id)?.code);
+
+/**
+ * A repair of one of our samples or of the fifteen is shared for two weeks if it worked, because the
+ * free AI has a daily limit.
+ */
 export const start = mutation({
   args: { source: v.string(), sampleId: v.optional(v.string()), again: v.optional(v.boolean()) },
   returns: v.string(),
   handler: async (ctx, { source, sampleId, again }) => {
     if (!mechanicIsOn()) throw new ConvexError("The mechanic is not in today.");
-    const sample = sampleId !== undefined && isSample(sampleId) ? sampleId : null;
-    const code = sample ? sampleSource(sample) : source;
+    const ours = sampleId === undefined ? undefined : known(sampleId);
+    const sample = ours === undefined ? null : sampleId!;
+    const code = ours ?? source;
     if (!code.trim()) throw new ConvexError("Paste a checkout first.");
     if (code.length > MAX_SOURCE) throw new ConvexError(`Keep it under ${MAX_SOURCE} characters.`);
 

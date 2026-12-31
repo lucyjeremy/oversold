@@ -13,6 +13,8 @@ export type Scenario = {
   calls: Call[];
   /** Arrives an hour after the others finish, unless this buyer already has the seat. */
   retry?: Call;
+  /** The same person presses Buy once more after all of this, from a fresh page. */
+  again?: Call;
   /** The server that handles the first call may stop once, between any two steps or before it answers. */
   crash?: boolean;
   /** Crash only: these come an hour after everybody else, or an hour before the first caller is back. */
@@ -33,11 +35,12 @@ export const SCENARIOS: Scenario[] = [
   {
     id: "double-click",
     title: "The double click",
-    question: "Ana's page is slow, so she presses Buy twice. Is she charged once?",
+    question: "Ana's page is slow, so she presses Buy twice, and once more after a reload. Is she charged once?",
     calls: [
       { buyer: "Ana", requestId: "ana-1" },
       { buyer: "Ana", requestId: "ana-1" },
     ],
+    again: { buyer: "Ana", requestId: "ana-2" },
   },
   {
     id: "declined-card",
@@ -93,7 +96,7 @@ export const RULES: Record<RuleId, { name: string; fix: string }> = {
   },
   "seat-stuck": {
     name: "Seat stuck",
-    fix: "When the charge fails, put the seat back to free before you answer, but only if this buyer still holds it.",
+    fix: "When the card is declined, put the seat back to free before you answer, but only if this buyer still holds it.",
   },
   "never-finished": {
     name: "Never finished",
@@ -130,6 +133,11 @@ export function explain(report: Report, exam: ScenarioReport): { name: string; f
       name: rule.name,
       fix: "The seat went back on sale after somebody bought it. Before you set it to free, check that this buyer still holds it, and do both in one db.transaction.",
     };
+  }
+
+  const cameBack = exam.steps.some((s) => s.call >= (scenario?.calls.length ?? 0) && s.text.startsWith("Card charged"));
+  if (exam.id === "double-click" && exam.rule === "charged-twice" && cameBack) {
+    return { name: rule.name, fix: "Ana already has this seat, and her new click has a new requestId. Check whether the seat is hers before you charge, and answer ok: true." };
   }
 
   if (exam.id === "crash" && exam.steps.some((s) => s.kind === "crash")) {

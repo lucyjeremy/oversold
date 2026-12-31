@@ -77,6 +77,7 @@ describe("other ways to write it", () => {
       const buy = async ({ db, pay, buyer, seat, price, requestId }) => {
         const key = "seats/" + seat;
         const row = await db.get(key);
+        if (row.status === "sold") return { ok: row.buyer === buyer };
         if (row.buyer !== buyer) {
           if (row.status !== "free") return { ok: false };
           const won = await db.compareAndSet(key, row, { status: "held", buyer });
@@ -105,12 +106,13 @@ describe("other ways to write it", () => {
       const key = "seats/" + seat;
       const mine = await db.transaction(async (tx) => {
         const row = await tx.get(key);
-        if (row.status === "sold") return row.buyer === buyer;
+        if (row.status === "sold") return row.buyer === buyer ? "mine" : false;
         if (row.status === "held" && row.buyer !== buyer && row.until > Date.now()) return false;
         await tx.set(key, { status: "held", buyer, until: Date.now() + 600000 });
         return true;
       });
       if (!mine) return { ok: false };
+      if (mine === "mine") return { ok: true };
       await pay.charge({ amount: price, idempotencyKey: requestId });
       await db.set(key, { status: "sold", buyer });
       return { ok: true };
@@ -189,6 +191,39 @@ describe("other ways to write it", () => {
     expect(crash).toMatchObject({ rule: "charged-no-seat", finding: "Ana paid $80 and was told there is no seat." });
     expect(crash.steps.map((s) => s.text)).toContain("The server stops before the transaction is saved. The payment stays");
     expect(explain(report, crash)!.fix).toContain("Save a hold first");
+  });
+
+  test("coming back after the sale with a new request must not cost anything", async () => {
+    // This was our own model answer until a review pressed Buy once more after a reload.
+    const old = `async function buy({ db, pay, buyer, seat, price, requestId }) {
+      const mine = await db.transaction(async (tx) => {
+        const row = await tx.get("seats/" + seat);
+        if (row.status !== "free" && row.buyer !== buyer) return false;
+        if (row.status === "free") await tx.set("seats/" + seat, { status: "held", buyer });
+        return true;
+      });
+      if (!mine) return { ok: false, reason: "sold out" };
+      try { await pay.charge({ amount: price, idempotencyKey: requestId }); }
+      catch {
+        await db.transaction(async (tx) => {
+          const row = await tx.get("seats/" + seat);
+          if (row.status === "held" && row.buyer === buyer) await tx.set("seats/" + seat, { status: "free", buyer: null });
+        });
+        return { ok: false, reason: "card declined" };
+      }
+      await db.set("seats/" + seat, { status: "sold", buyer });
+      return { ok: true };
+    }`;
+    const report = await runExam(compile(old));
+    expect(rules(report)).toEqual([null, "charged-twice", null, null, null]);
+    expect(report.scenarios[1]).toMatchObject({ broken: 20, tried: 20 });
+    expect(explain(report, report.scenarios[1])!.fix).toContain("Check whether the seat is hers before you charge");
+  });
+
+  test("an answer of the wrong shape is an error, not five red exams", async () => {
+    for (const answer of ["{ success: true }", "true", "undefined"]) {
+      await expect(runExam(compile(`async function buy() { return ${answer}; }`))).rejects.toThrow("has to return { ok: true }");
+    }
   });
 
   test("a decline looks like a real one, so checkouts that check its code are treated fairly", async () => {
