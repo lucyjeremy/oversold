@@ -61,7 +61,8 @@ html:has(.house) { background: #120f0a; }
 /* ---- what happens */
 .told .hint { color: #b8a98a; }
 .told { list-style: none; min-height: 118px; font-size: 14px; line-height: 1.75; }
-.told li { animation: print .22s ease-out backwards; }
+.told li { animation: line .2s ease-out backwards; }
+@keyframes line { from { opacity: 0; transform: translateY(7px); } }
 .told li:not(:last-child) { color: #b8a98a; }
 .told .charged:last-child, .told .charged { font-weight: 700; color: var(--stock); }
 .told .stopped { font-weight: 700; color: #ff5a41; }

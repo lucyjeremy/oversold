@@ -26,7 +26,7 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
   /** Changes when a visitor picks another shop. */
   play: Play & { n: number };
   onEnd: (shop: string, end: Outcome) => void;
-  onMore: (where: "shops" | "cure") => void;
+  onMore: () => void;
 }) {
   const [mode, setMode] = useState<Mode>(friendSlug ? "friend" : "robbed");
   const [shop, setShop] = useState(play.shop);
@@ -166,8 +166,8 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
       </h1>
 
       <Ticket
-        name={owner ? names[owner] : null} mood={head?.tone === "bad" ? "bad" : head?.tone === "good" ? "good" : undefined}
-        stamps={(["first", "second"] as const).filter((who) => paid(who) > 0).map((who) => ({ text: `${names[who]} paid $${paid(who) * 80}`, tone: "paid" as const }))}
+        name={owner ? onPaper(names[owner]) : null} mood={head?.tone === "bad" ? "bad" : head?.tone === "good" ? "good" : undefined}
+        stamps={(["first", "second"] as const).filter((who) => paid(who) > 0).map((who) => ({ text: `${onPaper(names[who])} paid $${paid(who) * 80}`, tone: "paid" as const }))}
       />
 
       {(mode === "thief" || (mode === "friend" && you !== "first")) && !waitingForFriend && (
@@ -207,19 +207,19 @@ export function Game({ friendSlug, play, onEnd, onMore }: {
             {mode === "robbed" ? (
               <>
                 <button className="button big" onClick={() => void start("thief", DEFAULT_SHOP)}>Now you hold the plug</button>
-                <button className="button ghost" onClick={() => onMore("shops")}>Buy from another shop</button>
-                <button className="button ghost" onClick={() => onMore("cure")}>The shop you can't rob</button>
+                <button className="button ghost" onClick={() => void start("friend", DEFAULT_SHOP)}>Do it to a friend</button>
+                <button className="button ghost" onClick={() => onMore()}>Buy from another shop</button>
               </>
             ) : mode === "thief" ? (
               <>
                 <button className="button big" onClick={() => void start("thief", DEFAULT_SHOP)}>Again</button>
                 <button className="button ghost" onClick={() => void start("friend", DEFAULT_SHOP)}>Do it to a friend</button>
-                <button className="button ghost" onClick={() => onMore("shops")}>Buy from another shop</button>
+                <button className="button ghost" onClick={() => onMore()}>Buy from another shop</button>
               </>
             ) : you ? (
               <>
                 <button className="button big" disabled={busy} onClick={() => slug && token && void act(() => swap({ slug, token }))}>Swap sides</button>
-                <button className="button ghost" onClick={() => onMore("shops")}>Buy from another shop</button>
+                <button className="button ghost" onClick={() => onMore()}>Buy from another shop</button>
               </>
             ) : <a className="button big" href="/">Buy a seat yourself</a>}
           </div>
@@ -314,6 +314,9 @@ const NAMES: Record<string, Names> = {
   "friend-second": { first: "Your friend", second: "You", kind: "them" },
   watch: { first: "The buyer", second: "The one with the plug", kind: "them" },
 };
+
+/** A name that fits on a ticket. */
+const onPaper = (name: string) => name.replace("Your friend", "Friend").replace("The one with the plug", "Thief").replace("The buyer", "Buyer");
 
 /** One line of the story. Null for what the ticket already shows. */
 function tell(l: Line, i: number, log: Line[], told: View["told"], names: Names): string | null {

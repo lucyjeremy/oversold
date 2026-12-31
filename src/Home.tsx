@@ -47,7 +47,7 @@ export function Home({ friendSlug }: { friendSlug?: string }) {
         <a href={REPO}>Code on GitHub</a>
       </header>
       <main>
-        <Game friendSlug={friendSlug} play={play} onEnd={onEnd} onMore={(where) => document.getElementById(where)?.scrollIntoView({ behavior: smooth() })} />
+        <Game friendSlug={friendSlug} play={play} onEnd={onEnd} onMore={() => document.getElementById("shops")?.scrollIntoView({ behavior: smooth() })} />
         <Doors opened={opened} onPick={pick} />
         <Cure />
         <Repair shop={broken} number={DOORS.indexOf(broken) + 1} />

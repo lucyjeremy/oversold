@@ -6,7 +6,7 @@
 
 You buy the last seat. Your card is charged, the server dies, and the shop says it's sold. Claude Code wrote that shop. We asked for 15, crashed them all, and 9 broke.
 
-**[Buy the seat](https://judicious-hummingbird-296.convex.site)**. No sign-up, pretend money, real database. **[Watch the film](https://judicious-hummingbird-296.convex.site/oversold-demo.mp4)** (FILMLENGTH).
+**[Buy the seat](https://judicious-hummingbird-296.convex.site)**. No sign-up, pretend money, real database. **[Watch the film](https://judicious-hummingbird-296.convex.site/oversold-demo.mp4)** (56 seconds, with voice and captions).
 
 Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io) and [Mastra](https://mastra.ai). [Build log](hackathon.md).
 
