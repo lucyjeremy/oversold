@@ -8,7 +8,7 @@ A checkout works every time you try it, because you are one person and your serv
 
 **[Try it live](https://judicious-hummingbird-296.convex.site)**. No sign-up. The first exam runs as soon as the page opens. **[Watch the demo](docs/oversold-demo.mp4)** (82 seconds, with sound).
 
-Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io), [Mastra](https://mastra.ai) and [Sentry](https://sentry.io). [Build log](hackathon.md).
+Built for [Build Break](https://buildbreak.sh) on [Convex](https://convex.dev), [Daytona](https://daytona.io) and [Mastra](https://mastra.ai). [Build log](hackathon.md).
 
 ## Try it in one minute
 
@@ -90,7 +90,7 @@ The same kind of agent also helps you get in. Paste a checkout in any language, 
 | [Convex](https://convex.dev) | Runs sample exams, stores receipts and updates open pages live. It is also a test subject: the live seat sells the same seat through an action with a gap, and through one mutation. Scheduled functions send the buyers, close exams that go silent, and clean up. Two components do real work: the rate limiter gives each visitor a fair share and caps how much work can start, and static hosting serves this site. | [`live.ts`](convex/live.ts), [`exams.ts`](convex/exams.ts), [`crons.ts`](convex/crons.ts), [`convex.config.ts`](convex/convex.config.ts) |
 | [Daytona](https://daytona.io) | Runs every piece of code we did not write: pasted checkouts and whatever the mechanic comes up with. Each job gets a new sandbox with no network, which is deleted right after. | [`examRoom.ts`](convex/lib/examRoom.ts), [`sandbox.ts`](convex/sandbox.ts) |
 | [Mastra](https://mastra.ai) | Runs the mechanic: an agent inside a workflow that loops until the exams pass or three tries are used. A second agent fits pasted code to the exam. | [`mechanic.ts`](convex/mechanic.ts), [`shared/mechanic.ts`](shared/mechanic.ts) |
-| [Sentry](https://sentry.io) | Hears about it when a page breaks, a sandbox never starts or the AI is out of quota. Reports leave out pasted code, prompts and receipt links. | [`reporting.tsx`](src/reporting.tsx), [`reportError.ts`](convex/lib/reportError.ts) |
+| [Sentry](https://sentry.io) | Wired in, and not connected on the live site yet. Hears about it when a page breaks, a sandbox never starts or the AI is out of quota. Reports leave out pasted code, prompts and receipt links. | [`reporting.tsx`](src/reporting.tsx), [`reportError.ts`](convex/lib/reportError.ts) |
 
 ## How it fits together
 
