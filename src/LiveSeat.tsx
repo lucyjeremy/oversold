@@ -63,7 +63,7 @@ export function LiveSeat() {
   return (
     <section className="live">
       <div className="live-words">
-        <h2>Now on a real database</h2>
+        <h2>Thirty buyers, live</h2>
         <p>
           The exams above are a simulation. This is not. It sends 30 buyers at a seat in the Convex database behind
           this page, in two ways. Everyone here sees the same sale, slower than it happened.

@@ -19,6 +19,8 @@ import { lane, plugStep } from "./lib/validators";
 
 const BEAT = 550;
 const beat = () => new Promise((resolve) => setTimeout(resolve, BEAT));
+/** Runs in the transaction of the workflow itself, without a trip through its queue. */
+const HERE = { inline: true };
 const RETRY = { retry: { maxAttempts: 4, initialBackoffMs: 300, base: 2 } };
 
 export const pull = mutation({
@@ -81,10 +83,10 @@ export const plainPurchase = internalAction({
 export const durablePurchase = defineWorkflow(components.workflow, {
   args: { plugId: v.id("plugs"), stop: v.number() },
 }).handler(async (flow, { plugId, stop }): Promise<void> => {
-  await flow.runMutation(internal.plug.step, { plugId, what: "press" });
-  await flow.runMutation(internal.plug.step, { plugId, what: "hold" });
+  await flow.runMutation(internal.plug.step, { plugId, what: "press" }, HERE);
+  await flow.runMutation(internal.plug.step, { plugId, what: "hold" }, HERE);
   await flow.runAction(internal.plug.durableStep, { plugId, what: "charge", stopBefore: stop === 1, stopAfter: stop === 2 }, RETRY);
-  await flow.runMutation(internal.plug.step, { plugId, what: "save" });
+  await flow.runMutation(internal.plug.step, { plugId, what: "save" }, HERE);
   await flow.runAction(internal.plug.durableStep, { plugId, what: "tell", stopBefore: stop === 3, stopAfter: false }, RETRY);
 });
 

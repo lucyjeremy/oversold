@@ -3,7 +3,7 @@ import evidence from "../evidence/ai-checkouts.json";
 import { MAX_SOURCE } from "../shared/compile";
 import { ENGINE_VERSION } from "../shared/engine";
 import { isSample, sampleSource } from "../shared/samples";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { env, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { newSlug } from "./exams";
@@ -159,6 +159,21 @@ export const tidy = internalMutation({
         .withIndex("by_status_and_finishedAt", (q) => q.eq("status", status).lt("finishedAt", Date.now() - 30 * DAY))
         .take(20);
       for (const repair of old) await ctx.db.delete("repairs", repair._id);
+    }
+    return null;
+  },
+});
+
+/**
+ * We run this after a deploy: `npx convex run repairs:warm '{"ids": ["stack-small-plain"]}'`.
+ * It prepares shared repairs one at a time, so that a visitor finds one that is ready.
+ */
+export const warm = internalMutation({
+  args: { ids: v.array(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { ids }) => {
+    for (const [i, id] of ids.entries()) {
+      if (known(id) !== undefined) await ctx.scheduler.runAfter(i * 80_000, api.repairs.start, { source: "", sampleId: id });
     }
     return null;
   },

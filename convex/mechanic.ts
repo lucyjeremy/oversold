@@ -18,34 +18,6 @@ import { env, action, internalAction } from "./_generated/server";
 import { openExamRoom, type Answer } from "./lib/examRoom";
 import { MAX_TRIES } from "./repairs";
 
-function agent(id: string, instructions: string) {
-  const provider = createOpenAICompatible({
-    name: "ai",
-    baseURL: env.AI_BASE_URL ?? "https://api.groq.com/openai/v1",
-    apiKey: env.AI_API_KEY,
-  });
-  return new Agent({ id, name: id, instructions, model: provider.chatModel(env.AI_MODEL ?? "") });
-}
-
-/** Both agents, registered with Mastra. Built per run, because the key and the model can change. */
-const agents = () => ({ mechanic: agent("mechanic", REPAIR_INSTRUCTIONS), fitter: agent("fitter", FIT_INSTRUCTIONS) });
-
-class CutOff extends Error {}
-
-async function ask(who: Agent, prompt: string) {
-  const { text, finishReason } = await who.generate(prompt, {
-    maxSteps: 1,
-    modelSettings: { maxOutputTokens: 4000, temperature: 0.2, maxRetries: 3 },
-    abortSignal: AbortSignal.timeout(90_000),
-  });
-  // A cut-off answer is not an answer. Marking it would blame the AI for our time limit.
-  if (finishReason === "length") throw new CutOff("The AI's answer was cut off before the end.");
-  if (!text.trim() || (finishReason as string) === "aborted") {
-    throw new Error(`The AI gave no complete answer (${finishReason}).`);
-  }
-  return readAnswer(text);
-}
-
 /** `code` is the last version that could be run, and `problem` is what the examiner found in it. */
 const Work = z.object({ code: z.string(), problem: z.string(), slip: z.string(), tries: z.number(), done: z.boolean() });
 
@@ -130,6 +102,34 @@ export const repair = internalAction({
     return null;
   },
 });
+
+function agent(id: string, instructions: string) {
+  const provider = createOpenAICompatible({
+    name: "ai",
+    baseURL: env.AI_BASE_URL ?? "https://api.groq.com/openai/v1",
+    apiKey: env.AI_API_KEY,
+  });
+  return new Agent({ id, name: id, instructions, model: provider.chatModel(env.AI_MODEL ?? "") });
+}
+
+/** Both agents, registered with Mastra. Built per run, because the key and the model can change. */
+const agents = () => ({ mechanic: agent("mechanic", REPAIR_INSTRUCTIONS), fitter: agent("fitter", FIT_INSTRUCTIONS) });
+
+class CutOff extends Error {}
+
+async function ask(who: Agent, prompt: string) {
+  const { text, finishReason } = await who.generate(prompt, {
+    maxSteps: 1,
+    modelSettings: { maxOutputTokens: 4000, temperature: 0.2, maxRetries: 3 },
+    abortSignal: AbortSignal.timeout(90_000),
+  });
+  // A cut-off answer is not an answer. Marking it would blame the AI for our time limit.
+  if (finishReason === "length") throw new CutOff("The AI's answer was cut off before the end.");
+  if (!text.trim() || (finishReason as string) === "aborted") {
+    throw new Error(`The AI gave no complete answer (${finishReason}).`);
+  }
+  return readAnswer(text);
+}
 
 /** Rewrites any checkout to fit the exam's small interface. The visitor sees the result before it is tested. */
 export const fit = action({

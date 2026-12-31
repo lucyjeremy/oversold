@@ -8,7 +8,8 @@ import { act, ending, newLane, rehearsal, STOPS, type Lane } from "../shared/plu
 
 /** The two moments that hurt last longer, so that most people hit one. */
 const LINGER = [700, 1700, 1700, 700];
-const PATIENCE = 10_000;
+/** How long nothing may happen before the page stops waiting for the database. */
+const PATIENCE = 7000;
 const STEPS = ["Ana presses Buy", "Card charged", "Sale saved", "Ana is told"];
 const lostMoney = EVIDENCE.filter((e) => !e.unclear && e.failed.some((f) => f.rule === "charged-no-seat")).length;
 type Pair = { plain: Lane; durable: Lane };
@@ -55,8 +56,13 @@ export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => voi
   }
 
   // A visitor must always see how it ends, also when the database is out of reach.
-  const overNow = useRef(over);
-  overNow.current = over;
+  const lines = shown.plain.log.length + shown.durable.log.length;
+  useEffect(() => {
+    if (pulled === null || over || local) return;
+    const timer = setTimeout(() => rehearse(pulled, "The database took too long, so this ran in your browser."), PATIENCE);
+    return () => clearTimeout(timer);
+  }, [pulled, over, local, lines]);
+
   async function go(stop: number) {
     const mine = ++round.current;
     setPulled(stop);
@@ -66,9 +72,6 @@ export function Plug({ onNine, onMine }: { onNine: () => void; onMine: () => voi
     setIds(null);
     setLocal(null);
     setWhy("");
-    setTimeout(() => {
-      if (mine === round.current && !overNow.current) rehearse(stop, "The database took too long, so this ran in your browser.");
-    }, PATIENCE);
     try {
       const answer = await pull({ stop });
       if (mine === round.current) setIds(answer);
