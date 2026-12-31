@@ -1,0 +1,40 @@
+{
+  "name": "oversold",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "dependencies": {
+    "@convex-dev/rate-limiter": "^0.5.0",
+    "@convex-dev/static-hosting": "^0.2.2",
+    "@daytona/sdk": "^2.24.0",
+    "@fontsource/big-shoulders-display": "^6.0.2",
+    "@fontsource/martian-mono": "^6.0.3",
+    "@sentry/browser": "^11.30.0",
+    "convex": "^1.52.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "convex-test": "^0.0.76",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "description": "How many times does your checkout sell one seat?",
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "dev": "npm run generate && vite",
+    "dev:convex": "npm run generate && convex dev",
+    "build": "npm run generate && tsc --noEmit && vite build",
+    "test": "npm run generate && vitest run",
+    "typecheck": "tsc --noEmit",
+    "deploy": "npx @convex-dev/static-hosting deploy"
+  }
+}

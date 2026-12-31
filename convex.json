@@ -1,0 +1,1 @@
+{ "node": { "externalPackages": ["@daytona/sdk"], "nodeVersion": "22" } }

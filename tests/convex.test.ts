@@ -1,0 +1,103 @@
+/// <reference types="vite/client" />
+import rateLimiter from "@convex-dev/rate-limiter/test";
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { runExam } from "../shared/engine";
+import { sampleHandler } from "../shared/samples";
+
+const modules = import.meta.glob("../convex/**/*.ts");
+
+function setup() {
+  const t = convexTest(schema, modules);
+  rateLimiter.register(t);
+  return t;
+}
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+test("a sample exam runs, is saved and is counted once", async () => {
+  const t = setup();
+  const slug = await t.mutation(api.exams.startSample, { sampleId: "check-then-sell" });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const exam = await t.query(api.exams.get, { slug });
+  expect(exam).toMatchObject({ status: "done", where: "convex", report: { passed: false } });
+  const sold = exam!.report!.crowd.winners.length;
+  expect(await t.query(api.exams.frontDoor, {})).toMatchObject({ exams: 1, failed: 1, extraSeats: sold - 1 });
+});
+
+test("an exam can only be begun once, and only finished while running", async () => {
+  const t = setup();
+  const examId = await t.run((ctx) =>
+    ctx.db.insert("exams", { slug: "s", sampleId: "box-office", source: "", where: "convex", status: "waiting" }));
+  const report = await runExam(sampleHandler("box-office"));
+
+  await t.mutation(internal.exams.finish, { examId, report });
+  expect((await t.query(api.exams.get, { slug: "s" }))!.status).toBe("waiting");
+
+  expect(await t.mutation(internal.exams.begin, { examId })).not.toBeNull();
+  expect(await t.mutation(internal.exams.begin, { examId })).toBeNull();
+  await t.mutation(internal.exams.finish, { examId, report });
+  await t.mutation(internal.exams.finish, { examId, report });
+  await t.mutation(internal.exams.expire, { examId });
+  expect((await t.query(api.exams.get, { slug: "s" }))!.status).toBe("done");
+  expect(await t.query(api.exams.frontDoor, {})).toMatchObject({ exams: 1, failed: 0, extraSeats: 0 });
+});
+
+test("an exam that goes silent is closed", async () => {
+  const t = setup();
+  const examId = await t.run((ctx) =>
+    ctx.db.insert("exams", { slug: "s", sampleId: null, source: "x", where: "daytona", status: "waiting" }));
+  await t.mutation(internal.exams.begin, { examId });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await t.query(api.exams.get, { slug: "s" })).toMatchObject({ status: "failed", error: expect.stringContaining("too long") });
+});
+
+test("a report with the wrong shape is refused", async () => {
+  const t = setup();
+  const examId = await t.run((ctx) =>
+    ctx.db.insert("exams", { slug: "s", sampleId: null, source: "x", where: "daytona", status: "running" }));
+  const forged = { passed: true } as never;
+  await expect(t.mutation(internal.exams.finish, { examId, report: forged })).rejects.toThrow();
+});
+
+test("pasted code is refused without a sandbox, and never runs in Convex", async () => {
+  const t = setup();
+  await expect(t.mutation(api.exams.startCustom, { source: "async function buy(){}" })).rejects.toThrow("sandbox is not connected");
+  await expect(t.mutation(api.exams.startCustom, { source: " " })).rejects.toThrow("Paste a checkout");
+  await expect(t.mutation(api.exams.startSample, { sampleId: "toString" })).rejects.toThrow("no sample");
+});
+
+test("the rate limit stops a flood", async () => {
+  const t = setup();
+  for (let i = 0; i < 10; i++) await t.mutation(api.live.start, {});
+  await expect(t.mutation(api.live.start, {})).rejects.toThrow("queue is full");
+});
+
+test("the careful path sells the live seat exactly once", async () => {
+  const t = setup();
+  await t.mutation(api.live.start, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const round = await t.query(api.live.latest, {});
+  expect(round!.careful).toMatchObject({ answered: 30 });
+  expect(round!.careful.sold).toHaveLength(1);
+  expect(round!.careless.answered).toBe(30);
+});
+
+test("old receipts are removed, new ones stay", async () => {
+  const t = setup();
+  const now = Date.now();
+  await t.run(async (ctx) => {
+    for (const [slug, age] of [["old", 31], ["new", 29]] as const) {
+      await ctx.db.insert("exams", { slug, sampleId: null, source: "", where: "daytona", status: "failed", finishedAt: now - age * 86_400_000 });
+    }
+  });
+  await t.mutation(internal.exams.removeOld, {});
+  expect(await t.query(api.exams.get, { slug: "old" })).toBeNull();
+  expect(await t.query(api.exams.get, { slug: "new" })).not.toBeNull();
+});
