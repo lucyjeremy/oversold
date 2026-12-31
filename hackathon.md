@@ -98,3 +98,13 @@ Four new judges compared the app with the strongest entries of the week, and all
 - You can hold the plug against a bot, or against a friend with a link. Whoever is first after the stop gets the seat, decided by one transaction.
 - The workflow can be stopped live, up to eight times (`convex/cure.ts`).
 - The laboratory moved to `/test`. We removed the AI rewrite of pasted code, because it once blamed a sound route for a bug that it did not have. For webhooks, clean-up jobs and workflows the page now says that it can't judge them (`shared/mechanic.ts`, `src/TestPage.tsx`).
+
+### 2026-12-31 - b9494e1
+The same four judges and one bug hunter went through the new front page. All of them found the same unfair sentence: "Ben was faster than you", although nobody could press before Ben was done. Now the page says that we let him in, and there is a real race that you can win.
+
+- Two friends who pressed at the same moment could both pay in a shop that locks its row, because our adapter did not lock it. Now it does, as Postgres would (`convex/buy.ts`).
+- A plug that was pulled too early ended a round between friends for good. A purchase whose browser went away waited for ever. Both have a test now.
+- The workflow shop had no second buyer, so "you can't rob it" was only a claim. Now Ben tries to get in after the first stop. And if no answer ever comes from the card, it cancels the payment before it gives the seat back (`convex/cure.ts`).
+- Every door says how we asked for that shop. The doors show something that we had missed: all six shops that wrote their own Postgres and Stripe code broke, and only three of the nine that got safe parts.
+- You can buy in the shop that the Mastra agent repaired and the Daytona sandbox passed. The seat is still gone, but you get your money back.
+- The buttons fit on a small laptop, before and after the game.
